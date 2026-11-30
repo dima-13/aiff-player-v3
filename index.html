@@ -1,0 +1,2299 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>САЛЮТ band плеер</title>
+<meta name="theme-color" content="#1a1a1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="САЛЮТ плеер">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #1a1a1a; color: #eee;
+    margin: 0; padding: 20px;
+  }
+  h1 { font-size: 16px; font-weight: 500; color: #888; margin: 0 0 16px; }
+  #fileWrap { margin-bottom: 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #file { font-size: 0; }
+  #file::file-selector-button { font: 14px system-ui, sans-serif; }
+  #fileStatus { color: #aaa; font-size: 13px; overflow-wrap: anywhere; }
+  #info {
+    position: relative; isolation: isolate; overflow: hidden;
+    color: #aaa; font-size: 13px; margin-bottom: 12px; min-height: 18px;
+    border-radius: 6px; background: #222;
+  }
+  #info::before {
+    content: ''; position: absolute; z-index: -1; inset: 0 auto 0 0;
+    width: var(--progress, 0%); background: rgba(78, 201, 176, .24);
+    transition: width .12s linear;
+  }
+  #info.loading.indeterminate::before {
+    width: 32%; animation: info-progress-sweep 1.1s ease-in-out infinite alternate;
+  }
+  @keyframes info-progress-sweep {
+    from { transform: translateX(0); }
+    to { transform: translateX(210%); }
+  }
+  #info .file-mobile { display: none; }
+  body.no-markers #markerFilter,
+  body.no-markers #markerList,
+  body.no-tempo #metronomeControls { display: none; }
+
+  #wavePanel { position: relative; width: 100%; height: 210px; border-radius: 8px; overflow: hidden; }
+  #wave {
+    width: 100%; height: 100%;
+    background: #222; display: block; border-radius: inherit;
+  }
+
+  #timeline {
+    position: absolute; inset: 0; height: 100%;
+    background: transparent; margin: 0;
+    border-radius: inherit; overflow: visible; z-index: 1;
+  }
+  #wavePanel.loaded #playhead { display: block; position: absolute; z-index: 2; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-1px); background: #f39c12; box-shadow: 0 0 8px rgba(243, 156, 18, .55); pointer-events: none; }
+  #goToStart {
+    position: absolute; z-index: 4; left: 8px; bottom: 8px;
+    width: 38px; height: 38px; padding: 0;
+    display: grid; place-items: center;
+    border: 0; border-radius: 10px;
+    background: rgba(26,26,26,.82); color: #eee;
+    font: 20px/1 system-ui, sans-serif; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #goToStart:hover:not(:disabled) { background: #3a3a3c; border-color: #4ec9b0; }
+  #goToStart:disabled { opacity: .45; cursor: default; }
+  @media (max-width: 680px) {
+    #goToStart { left: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 13px; }
+  }
+  .marker {
+    position: absolute; top: 0; width: 2px; height: 100%;
+    background: #f39c12; cursor: pointer;
+    transform: translateX(-1px); pointer-events: none;
+  }
+  .marker:hover { background: #ffb84d; box-shadow: 0 0 6px #f39c12; }
+  .marker-label {
+    position: absolute; top: 4px;
+    font-size: 15px; color: #f39c12;
+    white-space: nowrap; cursor: pointer; user-select: none; -webkit-user-select: none;
+    padding: 2px 4px; border-radius: 3px;
+    transform: translateX(-2px);
+  }
+  #wavePanel.loaded #timeline { cursor: grab; }
+  #timeline.dragging { cursor: grabbing; }
+  .marker-label:hover { background: #3a2a0a; }
+  /* маркеры внутри цикла: на таймлайне — зелёные, в списке — зелёная полоса слева */
+  .marker.loop { background: #4ec9b0; box-shadow: 0 0 6px #4ec9b0; }
+  .marker-label.loop { color: #4ec9b0; }
+  #timeline .loop-region {
+    position: absolute; top: 0; height: 100%;
+    background: rgba(78, 201, 176, 0.16);
+    pointer-events: none;
+  }
+  #timeline .loop-dim {
+    position: absolute; top: 0; height: 100%;
+    background: rgba(150, 150, 150, 0.62);
+    mix-blend-mode: saturation;
+    pointer-events: none;
+  }
+  /* маркер вне цикла: клик по нему перевключает цикл до этого маркера */
+  .marker.locked { background: #555; }
+  .marker.locked:hover { background: #888; box-shadow: none; }
+  .marker-label.locked { color: #777; }
+
+  #controls {
+    margin-top: 16px; display: flex; gap: 12px; align-items: center;
+  }
+  #controls button {
+    background: #333; color: #eee; border: 1px solid #444;
+    padding: 8px 16px; border-radius: 4px; cursor: pointer;
+    font-size: 14px;
+  }
+  #controls button:hover { background: #444; }
+  #metronome.active { border-color: #4ec9b0; color: #4ec9b0; }
+  #metronome:disabled { opacity: .4; cursor: default; }
+  #metroVolume { width: 130px; accent-color: #4ec9b0; vertical-align: middle; }
+  #metroVolumeLabel, #metroVolumeValue { color: #888; font-size: 12px; white-space: nowrap; }
+  #preCountOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; }
+  #preCount { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
+  #preCountAlwaysOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; }
+  #preCountAlways { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
+  #time { font-variant-numeric: tabular-nums; color: #4ec9b0; }
+  #dur  { font-variant-numeric: tabular-nums; color: #888; }
+
+  #markerFilter {
+    margin-top: 20px;
+    display: flex; gap: 8px; align-items: center;
+    flex-wrap: wrap;
+  }
+  #markerFilter .lbl { color: #888; font-size: 13px; margin-right: 2px; }
+  #markerFilter .fbtn {
+    background: #333; color: #eee; border: 1px solid #444;
+    padding: 6px 12px; border-radius: 4px; cursor: pointer;
+    font-size: 13px; font-family: inherit;
+  }
+  #markerFilter .fbtn:hover { background: #444; }
+  #markerFilter .fbtn.active {
+    background: #3a2a0a; border-color: #f39c12; color: #f39c12;
+  }
+  #markerFilter .fbtn:disabled {
+    opacity: .4; cursor: default; background: #333; border-color: #444; color: #eee;
+  }
+  #loopOff:not(:disabled) { border-color: #4ec9b0; color: #4ec9b0; }
+  #filterCount { color: #666; font-size: 12px; }
+
+  #markerList {
+    margin-top: 8px;
+    max-height: none; overflow-y: visible;
+    border: 1px solid #333; border-radius: 4px;
+  }
+  #markerList .item {
+    padding: 8px 12px; cursor: pointer;
+    border-bottom: 1px solid #2a2a2a;
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  #markerList .item:hover { background: #2a2a2a; }
+  #markerList .item.active { background: #3a2a0a; color: #f39c12; }
+  /* отмеченные маркеры цикла (они всегда идут подряд) */
+  #markerList .item.looped,
+  #markerList .item.active.looped { box-shadow: inset 3px 0 0 #4ec9b0; }
+  /* названия выбранных маркеров цикла бирюзовые */
+  #markerList .item.looped .name { color: #4ec9b0; }
+  /* текущий воспроизводимый маркер сохраняет жёлтый цвет */
+  #markerList .item.active.looped .name { color: #f39c12; }
+  #markerList .item.loop-guard { opacity: .45; }
+  #markerList .item.active.loop-guard { background: transparent; color: inherit; }
+  /* маркеры вне выбранного диапазона приглушены, даже если строка активна */
+  #markerList .item.loop-outside { opacity: .45; }
+  #markerList .item.active.loop-outside { background: transparent; color: inherit; }
+  /* строка, которую нельзя присоединить к циклу: цикл разорвал бы последовательность */
+  #markerList .item.loop-locked { cursor: not-allowed; }
+  #markerList .item.loop-locked:hover { background: transparent; }
+  #markerList .item.loop-locked .loop { cursor: not-allowed; opacity: .35; }
+  #markerList .item.loop-locked:not(.looped) .name,
+  #markerList .item.loop-locked:not(.looped) .t { opacity: .45; }
+  #markerList .item:last-child { border-bottom: none; }
+  #markerList .loop {
+    flex: none; width: 15px; height: 15px; margin: 0;
+    accent-color: #4ec9b0; cursor: pointer;
+  }
+  #markerList .num { color: #666; margin-right: 4px; }
+  #markerList .name { flex: 1; }
+  #markerList .t { color: #4ec9b0; font-variant-numeric: tabular-nums; }
+  #filterCount.looping { color: #4ec9b0; }
+
+  #transport, #metronomeControls { display: flex; gap: 12px; align-items: center; }
+
+  @media (max-width: 680px) {
+    body {
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+        max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      overflow-x: hidden;
+    }
+    h1 { font-size: 21px; line-height: 1.25; font-weight: 650; color: #f5f5f7; margin-bottom: 18px; }
+    #fileWrap { margin-bottom: 12px; }
+    #file { display: block; width: 100%; min-height: 48px; padding: 7px; color: #eee; font: 0 system-ui, sans-serif; background: #222; border: 1px solid #444; border-radius: 12px; }
+    #file::file-selector-button { min-height: 34px; margin-right: 10px; padding: 0 12px; color: #eee; font: 15px system-ui, sans-serif; background: #3a3a3c; border: 0; border-radius: 8px; }
+    #info { min-height: 0; margin-bottom: 14px; padding: 11px 12px; color: #b8b8bd; background: #222; border-radius: 12px; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+    #info .file-desktop { display: none; }
+    #info .file-mobile { display: block; }
+    #wavePanel { height: 192px; margin-bottom: 2px; border-radius: 14px; }
+    #wave { height: 100%; border-radius: inherit; }
+    #timeline { height: 100%; margin: 0; border-radius: inherit; overflow: hidden; touch-action: none; }
+    #timeline .marker-label {
+      display: block;
+      top: 4px;
+      max-width: 96px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 15px;
+      line-height: 1.2;
+      padding: 3px 4px;
+      border-radius: 5px;
+      background: rgba(26, 26, 26, .78);
+      z-index: 1;
+    }
+    #timeline .marker { width: 26px; transform: translateX(-13px); background: transparent; box-shadow: none; }
+    #timeline .marker::after { content: ''; position: absolute; top: 0; bottom: 0; left: 12px; width: 2px; background: #f39c12; }
+    #timeline .marker.loop::after { background: #4ec9b0; box-shadow: 0 0 6px #4ec9b0; }
+    #timeline .marker.locked::after { background: #555; box-shadow: none; }
+    #timeline .marker:hover { background: transparent; box-shadow: none; }
+
+    #controls { display: grid; gap: 12px; margin-top: 14px; padding: 14px; background: #222; border: 1px solid #333; border-radius: 16px; }
+    body.no-tempo #controls { display: none; }
+    #transport { display: none; }
+    #play { flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 16px; background: #4ec9b0; color: #111; font-size: 24px; font-weight: 700; -webkit-tap-highlight-color: transparent; }
+    #play:hover { background: #68dac3; }
+    #time { margin-left: auto; color: #f5f5f7; font-size: 20px; font-weight: 600; }
+    #dur { font-size: 15px; }
+    #metronomeControls { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; row-gap: 4px; }
+    #metronome { grid-column: 1 / -1; min-height: 46px; border-radius: 12px; font-size: 15px; font-weight: 600; }
+    #metroVolumeLabel { grid-column: 1; grid-row: 2; font-size: 13px; }
+    #metroVolumeValue { grid-column: 2; grid-row: 2; font-size: 13px; }
+    #metroVolume { grid-column: 1 / -1; grid-row: 3; width: 100%; min-height: 38px; margin: 0; }
+    #preCountOption { grid-column: 1 / -1; grid-row: 4; min-height: 44px; font-size: 14px; }
+    #preCount { width: 22px; height: 22px; }
+    #preCountAlwaysOption { grid-column: 1 / -1; grid-row: 5; min-height: 44px; font-size: 14px; }
+    #preCountAlways { width: 22px; height: 22px; }
+
+    #markerFilter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+    #markerFilter .lbl { grid-column: 1 / -1; margin: 0 0 2px; color: #f5f5f7; font-size: 16px; font-weight: 600; }
+    #markerFilter .fbtn { min-height: 46px; padding: 8px 10px; border-radius: 12px; font-size: 14px; line-height: 1.2; -webkit-tap-highlight-color: transparent; }
+    #markerFilter #loopOff { grid-column: 1 / -1; }
+    #filterCount { grid-column: 1 / -1; min-height: 18px; font-size: 12px; line-height: 1.4; }
+
+    #markerList { max-height: none; margin-top: 8px; border-radius: 14px; overflow-y: visible; }
+    #markerList .item { min-height: 56px; padding: 9px 12px; gap: 10px; font-size: 16px; -webkit-tap-highlight-color: transparent; }
+    #markerList .loop { width: 24px; height: 24px; }
+    #markerList .num { min-width: 24px; margin-right: 0; font-size: 13px; }
+    #markerList .name { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+    #markerList .t { flex: none; font-size: 14px; }
+    #markerList .item:hover { background: transparent; }
+    #markerList .item.active { background: #3a2a0a; }
+    #markerList .item.loop-locked:hover { background: transparent; }
+    button, input { touch-action: manipulation; }
+  }
+
+</style>
+</head>
+<body>
+
+<h1>САЛЮТ band плеер</h1>
+
+<div id="fileWrap">
+  <input type="file" id="file" accept=".aiff,.aif,.aifc,.mp3,audio/mpeg">
+  <span id="fileStatus" aria-live="polite">Файл не выбран</span>
+</div>
+
+<div id="info">Файл не выбран</div>
+
+<div id="wavePanel">
+  <canvas id="wave"></canvas>
+  <div id="timeline"></div>
+  <div id="playhead" aria-hidden="true"></div>
+  <button id="goToStart" type="button" aria-label="Перейти в начало файла" title="В начало файла" disabled>⏮</button>
+</div>
+
+<div id="controls">
+  <div id="transport">
+    <button id="play" aria-label="Воспроизвести">▶︎</button>
+    <span id="time">00:00</span> <span>/</span> <span id="dur">00:00</span>
+  </div>
+  <div id="metronomeControls">
+    <button id="metronome" type="button" disabled title="В файле нет метаданных темпа">Метроном: выкл.</button>
+    <label id="metroVolumeLabel" for="metroVolume">Громкость метронома, dBFS</label>
+    <input id="metroVolume" type="range" min="-60" max="0" step="1" value="-20" aria-label="Громкость метронома, dBFS" title="Громкость метронома, dBFS">
+    <span id="metroVolumeValue">−20 dBFS</span>
+    <label id="preCountOption" for="preCount" title="Метроном начнёт отсчёт за один такт до маркера; для цикла — до его первого маркера">
+      <input id="preCount" type="checkbox" disabled>
+      Отсчёт перед маркером · 1 такт (4/4)
+    </label>
+    <label id="preCountAlwaysOption" for="preCountAlways" title="Повторять отсчёт перед каждой итерацией цикла">
+      <input id="preCountAlways" type="checkbox" disabled>
+      Always · отсчёт перед каждым повтором цикла
+    </label>
+  </div>
+</div>
+
+<div id="markerFilter">
+  <span class="lbl">Список:</span>
+  <button type="button" class="fbtn" data-mode="all">Все маркеры</button>
+  <button type="button" class="fbtn active" data-mode="parts">Только структура</button>
+  <button type="button" class="fbtn" id="loopOff" title="Снять все отметки цикла">✕ Отключить цикл</button>
+  <span id="filterCount"></span>
+</div>
+
+<div id="markerList"></div>
+
+<script>
+// ============================================================
+// DOM
+// ============================================================
+const fileInput = document.getElementById('file');
+const fileStatus = document.getElementById('fileStatus');
+const canvas    = document.getElementById('wave');
+const wavePanel = document.getElementById('wavePanel');
+const timeline  = document.getElementById('timeline');
+const info      = document.getElementById('info');
+const markerList= document.getElementById('markerList');
+// Только кнопки переключения режима списка; кнопка отключения цикла
+// управляет состоянием цикла и не должна попадать в обработчик фильтра.
+const filterBtns= document.querySelectorAll('#markerFilter [data-mode]');
+const filterCountEl = document.getElementById('filterCount');
+const timeEl    = document.getElementById('time');
+const durEl     = document.getElementById('dur');
+const playBtn   = document.getElementById('play');
+const goToStartBtn = document.getElementById('goToStart');
+const metronomeBtn = document.getElementById('metronome');
+const metroVolume = document.getElementById('metroVolume');
+const metroVolumeValue = document.getElementById('metroVolumeValue');
+const preCountToggle = document.getElementById('preCount');
+const preCountAlwaysToggle = document.getElementById('preCountAlways');
+const loopOffBtn= document.getElementById('loopOff');
+
+function setLoadingProgress(message, percent) {
+  const value = Math.max(0, Math.min(100, percent));
+  info.classList.add('loading');
+  info.classList.remove('indeterminate');
+  info.style.setProperty('--progress', `${value}%`);
+  info.textContent = `${message}: ${Math.round(value)}%`;
+}
+
+function setLoadingIndeterminate(message) {
+  info.classList.add('loading', 'indeterminate');
+  info.style.removeProperty('--progress');
+  info.textContent = message;
+}
+
+function clearLoadingProgress() {
+  info.classList.remove('loading', 'indeterminate');
+  info.style.removeProperty('--progress');
+}
+
+function readFileWithProgress(file, reportProgress = setLoadingProgress) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onprogress = event => {
+      if (event.lengthComputable) reportProgress('Чтение файла', event.loaded / event.total * 20);
+    };
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error('Не удалось прочитать файл'));
+    reader.onabort = () => reject(new Error('Чтение файла отменено'));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+const AUDIO_DB_NAME = 'salut-band-player';
+const AUDIO_DB_STORE = 'files';
+const LAST_AUDIO_KEY = 'last-audio';
+
+function openAudioDatabase() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('IndexedDB недоступен'));
+    const request = indexedDB.open(AUDIO_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(AUDIO_DB_STORE)) db.createObjectStore(AUDIO_DB_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Не удалось открыть IndexedDB'));
+  });
+}
+
+async function saveLastAudioFile(file, shouldSave = () => true) {
+  const db = await openAudioDatabase();
+  try {
+    if (!shouldSave()) return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(AUDIO_DB_STORE, 'readwrite');
+      tx.objectStore(AUDIO_DB_STORE).put({
+        blob: file.slice(0, file.size, file.type),
+        name: file.name,
+        type: file.type,
+        lastModified: file.lastModified || Date.now()
+      }, LAST_AUDIO_KEY);
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error || new Error('Не удалось сохранить файл'));
+      tx.onabort = () => reject(tx.error || new Error('Сохранение файла отменено'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function getLastAudioFile() {
+  const db = await openAudioDatabase();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(AUDIO_DB_STORE, 'readonly');
+      const request = tx.objectStore(AUDIO_DB_STORE).get(LAST_AUDIO_KEY);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error || new Error('Не удалось прочитать сохранённый файл'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// Сообщаем iOS, что это страница для воспроизведения музыки. Без playback
+// audio session Safari может продолжать считать время, но заглушить выход.
+function configureAudioSession() {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+      navigator.audioSession.type = 'playback';
+    }
+  } catch (err) {
+    console.warn('Не удалось настроить аудиосессию:', err);
+  }
+}
+configureAudioSession();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) configureAudioSession();
+});
+
+// ============================================================
+// Состояние
+// ============================================================
+let audioCtx = null;
+let buffer = null;
+let source = null;
+let startedAt = 0;     // audioCtx.currentTime в момент play
+let offset = 0;        // позиция (секунды) на паузе
+let playing = false;
+let startingPlayback = false;
+let startFromFileBeginning = false;
+let markers = [];      // [{name, time, id, loop}]
+let sampleRate = 44100;
+let waveformPeaks = null;
+let audioLoadRequestId = 0;
+let audioGateNode = null;
+let gateScheduledCycle = -1;
+const WAVE_PEAKS_PER_SECOND = 120;
+const MOBILE_WAVE_SECONDS = 16;
+let activeMarkerIdx = -1;     // маркер, определённый по текущей позиции воспроизведения
+let selectedMarkerIdx = -1;   // маркер, выбранный кликом (в т.ч. на паузе)
+// Цикл — отметки маркеров (m.loop); отмечать можно только подряд идущие.
+// loopFrom/loopTo — первый и последний отмеченный маркер (производные от
+// отметок, пересчитываются в syncLoopState). -1 — цикл выключен.
+let loopFrom = -1;
+let loopTo = -1;
+let loopEndGuard = false;     // true — источник ограничен концом отрезка цикла
+let filterMode = 'parts';     // режим отображения списка: 'all' | 'parts' (по умолчанию — только структура)
+let tempoMap = [];            // [{time, bpm}] из служебных Tempo-маркеров AIFF
+let metronomeEnabled = false;
+let preCountEnabled = false;
+let preCountAlwaysEnabled = false;
+let preCountTargetTime = null;
+let preCountActive = false;
+let metronomeVolumeDbfs = Number(metroVolume.value);
+const TARGET_INTEGRATED_LUFS = -14;
+const MAX_TRUE_PEAK_DBTP = -1;
+const ENABLE_TRUE_PEAK_ANALYSIS = false; // временно отключено: замедляет загрузку на мобильных устройствах
+let playbackNormalizationGain = 1;
+let playbackNormalization = null;
+let metronomeTimer = null;
+let lastMetronomeBeat = null;
+let lastMetronomeTime = null;
+
+// Структурные маркеры: intro, V / V1 / V2-1, C / C4 / C3-2, PC / PC3 / PC2-3,
+// post, bridge, solo, drop, outro, coda — без учёта регистра.
+// V / C / PC допускаются только как отдельное слово (опционально с цифрами
+// и «-цифрами»), чтобы аккорд «Cm» или «claps» не попадали в фильтр.
+// Остальные — как подстрока, т.е. «> CODA» тоже подходит.
+const STRUCTURE_RE = /(intro|post|bridge|solo|drop|outro|coda|\bV\d*(?:-\d+)?\b|\bC\d*(?:-\d+)?\b|\bPC\d*(?:-\d+)?\b)/i;
+
+function isStructureMarker(name) {
+  return STRUCTURE_RE.test(String(name || '').trim());
+}
+
+// ============================================================
+// AIFF: 80-bit extended float
+// ============================================================
+function readExtended80(dv, off) {
+  const se = dv.getUint16(off);
+  const hi = dv.getUint32(off + 2);
+  const lo = dv.getUint32(off + 6);
+  const sign = (se & 0x8000) ? -1 : 1;
+  const exp = (se & 0x7fff) - 16383;
+  const mant = hi * Math.pow(2, -31) + lo * Math.pow(2, -63);
+  return sign * mant * Math.pow(2, exp);
+}
+
+// ============================================================
+// AIFF: парсер
+// ============================================================
+function parseAIFF(ab) {
+  const dv = new DataView(ab);
+  const u8 = new Uint8Array(ab);
+  const tag = (o) => String.fromCharCode(u8[o], u8[o+1], u8[o+2], u8[o+3]);
+
+  if (tag(0) !== 'FORM') throw new Error('не AIFF: нет FORM');
+  const formType = tag(8);
+  if (formType !== 'AIFF' && formType !== 'AIFC') throw new Error('формат ' + formType);
+
+  const r = { channels: 0, sampwidth: 0, sampleRate: 0, audio: null, markers: [], formType };
+
+  let pos = 12;
+  while (pos < dv.byteLength - 8) {
+    const t = tag(pos);
+    const size = dv.getUint32(pos + 4);
+    const start = pos + 8;
+
+    if (t === 'COMM') {
+      r.channels   = dv.getUint16(start);
+      r.sampwidth  = dv.getUint16(start + 6);
+      r.sampleRate = readExtended80(dv, start + 8);
+      if (formType === 'AIFC' && size >= 22) {
+        r.compression = String.fromCharCode(u8[start + 18], u8[start + 19], u8[start + 20], u8[start + 21]);
+      }
+    } else if (t === 'SSND') {
+      const off = dv.getUint32(start);
+      r.audio = { offset: start + 8 + off, length: size - 8 - off };
+    } else if (t === 'MARK') {
+      r.markers = parseMARK(dv, u8, start, size);
+    }
+
+    pos = start + size + (size % 2);
+  }
+
+  return r;
+}
+
+// Имя маркера: по спецификации AIFF это PASCAL-строка в MacRoman,
+// но Logic Pro и другие современные редакторы пишут UTF-8 (в т.ч. кириллицу).
+// Поэтому сначала пробуем UTF-8 strict, затем UTF-16BE с BOM,
+// затем MacRoman (legacy), затем cp1251, и в крайнем случае — MacRoman как есть.
+// Таблица MacRoman для байтов 0x80–0xFF (по 16 символов в строке), \uXXXX —
+// непечатаемые/специальные позиции.
+const MAC_ROMAN_HIGH =
+  '\u00C4\u00C5\u00C7\u00C9\u00D1\u00D6\u00DC\u00E1\u00E0\u00E2\u00E4\u00E3\u00E5\u00E7\u00E9\u00E8' + // 0x80
+  '\u00EA\u00EB\u00ED\u00EC\u00EE\u00EF\u00F1\u00F3\u00F2\u00F4\u00F6\u00F5\u00FA\u00F9\u00FB\u00FC' + // 0x90
+  '\u2020\u00B0\u00A2\u00A3\u00A7\u2022\u00B6\u00DF\u00AE\u00A9\u2122\u00B4\u00A8\u2260\u00C6\u00D8' + // 0xA0
+  '\u221E\u00B1\u2264\u2265\u00A5\u00B5\u2202\u2211\u220F\u03C0\u222B\u00AA\u00BA\u03A9\u00E6\u00F8' + // 0xB0
+  '\u00BF\u00A1\u00AC\u221A\u0192\u2248\u2206\u00AB\u00BB\u2026\u00A0\u00C0\u00C3\u00D5\u0152\u0153' + // 0xC0
+  '\u2013\u2014\u201C\u201D\u2018\u2019\u00F7\u25CA\u00FF\u0178\u2044\u20AC\u2039\u203A\uFB01\uFB02' + // 0xD0
+  '\u2021\u00B7\u201A\u201E\u2030\u00C2\u00CA\u00C1\u00CB\u00C8\u00CD\u00CE\u00CF\u00CC\u00D3\u00D4' + // 0xE0
+  '\uF8FF\u00D2\u00DA\u00DB\u00D9\u0131\u02C6\u02DC\u00AF\u02D8\u02D9\u02DA\u00B8\u02DD\u02DB\u02C7';  // 0xF0
+
+function macRomanDecode(nameBytes) {
+  let s = '';
+  for (let i = 0; i < nameBytes.length; i++) {
+    const b = nameBytes[i];
+    s += b < 0x80 ? String.fromCharCode(b) : MAC_ROMAN_HIGH[b - 0x80];
+  }
+  return s;
+}
+
+function decodeMarkerName(nameBytes) {
+  if (!nameBytes.length) return '';
+
+  // 1) UTF-8 без BOM (основной случай для кириллицы)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(nameBytes);
+  } catch {}
+
+  // 2) UTF-16BE с BOM (только если байт чётное число)
+  if (nameBytes.length >= 4 && nameBytes[0] === 0xfe && nameBytes[1] === 0xff) {
+    const body = nameBytes.slice(2);
+    if (body.length % 2 === 0) {
+      let s = '';
+      for (let i = 0; i < body.length; i += 2) s += String.fromCharCode((body[i] << 8) | body[i + 1]);
+      return s;
+    }
+  }
+
+  // 3) MacRoman (как в спецификации) — своя таблица, не зависит от ICU
+  const mac = macRomanDecode(nameBytes);
+
+  // 4) Если MacRoman дал «мусор» (–ë–ï–õ), а байты похожи на однобайтовую
+  //    кириллицу — пробуем cp1251. cp1251 не кидает ошибок, поэтому
+  //    выбираем вариант, в котором больше «правдоподобных» символов.
+  const looksBroken = /[\u0080-\u00FF]{2,}/.test(mac) || /[–—]/.test(mac);
+  const looksCyrillic = nameBytes.some(b => b >= 0xc0);
+  if (looksBroken && looksCyrillic) {
+    try {
+      const cp = new TextDecoder('windows-1251').decode(nameBytes);
+      if (!/\uFFFD/.test(cp) && plausibility(cp) > plausibility(mac)) return cp;
+    } catch {}
+  }
+
+  return mac;
+}
+
+// Грубая оценка «правдоподобности» текста: больше букв/пробелов — лучше.
+function plausibility(s) {
+  let score = 0;
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if ((c >= 0x0410 && c <= 0x044F) || (c >= 0x0400 && c <= 0x040F)) score += 2; // кириллица
+    else if ((c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) score += 1; // латиница/цифры
+    else if (ch === ' ' || c === 0x2D || c === 0x3A || c === 0x3E) score += 1; // пробел, '-', ':', '>'
+    else if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) score -= 3; // управляющие символы
+    else if (c >= 0xC0 && c <= 0xFF) score -= 1; // «–ë–ï£»» латинская расширенная — типичный признак мусора
+  }
+  return score;
+}
+
+function parseMARK(dv, u8, start, size) {
+  const num = dv.getUint16(start);
+  const out = [];
+  let p = start + 2;
+  const end = start + size;
+
+  for (let i = 0; i < num && p < end; i++) {
+    const id = dv.getUint16(p); p += 2;
+    const position = dv.getUint32(p); p += 4;
+    const nameLen = u8[p]; p += 1;
+    const nameBytes = u8.slice(p, p + nameLen);
+    const name = decodeMarkerName(nameBytes);
+    p += nameLen;
+    if ((1 + nameLen) % 2) p += 1;
+    out.push({ id, position, name });
+  }
+  return out;
+}
+
+// ============================================================
+// AIFF PCM → AudioBuffer напрямую, без крупных промежуточных WAV-копий.
+// ============================================================
+async function pcmToAudioBuffer(ab, audio, channels, sampleRate, bitsPerSample, reportProgress = setLoadingProgress) {
+  if (![1, 2, 3, 4].includes(bitsPerSample / 8)) {
+    throw new Error(`Не поддерживается PCM ${bitsPerSample} бит`);
+  }
+  const bytesPerSample = bitsPerSample / 8;
+  const bytesPerFrame = channels * bytesPerSample;
+  const frameCount = Math.floor(audio.length / bytesPerFrame);
+  if (!frameCount || !channels || !sampleRate) throw new Error('В AIFF не найдены корректные аудиоданные');
+
+  const result = audioCtx.createBuffer(channels, frameCount, sampleRate);
+  const dv = new DataView(ab);
+  const planes = Array.from({ length: channels }, (_, ch) => result.getChannelData(ch));
+  const chunkFrames = 131072;
+
+  for (let firstFrame = 0; firstFrame < frameCount; firstFrame += chunkFrames) {
+    const lastFrame = Math.min(frameCount, firstFrame + chunkFrames);
+    for (let frame = firstFrame; frame < lastFrame; frame++) {
+      const frameOffset = audio.offset + frame * bytesPerFrame;
+      for (let ch = 0; ch < channels; ch++) {
+        const p = frameOffset + ch * bytesPerSample;
+        let value;
+        if (bitsPerSample === 8) {
+          value = dv.getInt8(p) / 128;
+        } else if (bitsPerSample === 16) {
+          value = dv.getInt16(p, false) / 32768;
+        } else if (bitsPerSample === 24) {
+          let n = (dv.getUint8(p) << 16) | (dv.getUint8(p + 1) << 8) | dv.getUint8(p + 2);
+          if (n & 0x800000) n -= 0x1000000;
+          value = n / 8388608;
+        } else {
+          value = dv.getInt32(p, false) / 2147483648;
+        }
+        planes[ch][frame] = value;
+      }
+    }
+    reportProgress('Подготовка аудио', 20 + lastFrame / frameCount * 60);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  return result;
+}
+
+// ============================================================
+// Загрузка файла
+// ============================================================
+function getMp3SourceSampleRate(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  let offset = 0;
+  if (bytes.length >= 10 && bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) {
+    const tagSize = ((bytes[6] & 0x7f) << 21) |
+      ((bytes[7] & 0x7f) << 14) |
+      ((bytes[8] & 0x7f) << 7) |
+      (bytes[9] & 0x7f);
+    const footerSize = bytes[3] === 4 && (bytes[5] & 0x10) ? 10 : 0;
+    offset = 10 + tagSize + footerSize;
+  }
+
+  const scanEnd = Math.min(bytes.length - 3, offset + 1024 * 1024);
+  for (let i = offset; i < scanEnd; i++) {
+    if (bytes[i] !== 0xff || (bytes[i + 1] & 0xe0) !== 0xe0) continue;
+    const version = (bytes[i + 1] >> 3) & 0x03;
+    const layer = (bytes[i + 1] >> 1) & 0x03;
+    const sampleRateIndex = (bytes[i + 2] >> 2) & 0x03;
+    if (version === 1 || layer === 0 || sampleRateIndex === 3) continue;
+
+    const mpeg1Rates = [44100, 48000, 32000];
+    const baseRate = mpeg1Rates[sampleRateIndex];
+    return version === 3 ? baseRate : version === 2 ? baseRate / 2 : baseRate / 4;
+  }
+  return null;
+}
+
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (file) loadAudioFile(file, true, ++audioLoadRequestId);
+});
+
+async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audioLoadRequestId) {
+  let pendingAudioContext = null;
+  try {
+    const reportProgress = (message, percent) => {
+      if (requestId === audioLoadRequestId) setLoadingProgress(message, percent);
+    };
+    reportProgress('Чтение файла', 0);
+
+    let ab = await readFileWithProgress(file, reportProgress);
+    if (requestId !== audioLoadRequestId) return;
+    const isMp3 = /\.mp3$/i.test(file.name) || (file.type || '').toLowerCase() === 'audio/mpeg';
+    let parsedSampleRate = 44100;
+    let parsedTempoMap = [];
+    let parsedMarkers = [];
+    let decodedBuffer;
+    const mp3SourceSampleRate = isMp3 ? getMp3SourceSampleRate(ab) : null;
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    let mp3DecodeContext = audioCtx;
+    if (isMp3) {
+      const requestedRate = mp3SourceSampleRate || audioCtx?.sampleRate || 44100;
+      if (!audioCtx || audioCtx.sampleRate !== requestedRate) {
+        try {
+          pendingAudioContext = new AudioContextCtor({ sampleRate: requestedRate });
+        } catch (error) {
+          throw new Error(`Браузер не смог создать аудиоконтекст с исходной частотой ${requestedRate} Гц: ${error.message}`);
+        }
+        if (pendingAudioContext.sampleRate !== requestedRate) {
+          throw new Error(`Браузер не поддерживает исходную частоту MP3 ${requestedRate} Гц (доступно ${pendingAudioContext.sampleRate} Гц)`);
+        }
+        mp3DecodeContext = pendingAudioContext;
+      }
+    } else if (!audioCtx) {
+      audioCtx = new AudioContextCtor();
+    }
+    // Для декодирования PCM не нужен активный AudioContext. Не вызываем и не
+    // ожидаем resume() при загрузке: мобильный Safari может ждать жест пользователя.
+    if (requestId !== audioLoadRequestId) return;
+
+    if (isMp3) {
+      setLoadingIndeterminate('Декодирование MP3…');
+      decodedBuffer = await mp3DecodeContext.decodeAudioData(ab.slice(0));
+      if (requestId !== audioLoadRequestId) return;
+      if (mp3SourceSampleRate && decodedBuffer.sampleRate !== mp3SourceSampleRate) {
+        throw new Error(`Браузер декодировал MP3 с частотой ${decodedBuffer.sampleRate} Гц вместо исходных ${mp3SourceSampleRate} Гц`);
+      }
+      // Контекст декодирования создан с частотой MPEG-источника, чтобы браузер
+      // не пересэмплировал MP3 при decodeAudioData.
+      parsedSampleRate = mp3SourceSampleRate || decodedBuffer.sampleRate;
+      reportProgress('Подготовка формы волны', 80);
+    } else {
+      const parsed = parseAIFF(ab);
+      parsedSampleRate = parsed.sampleRate || 44100;
+      parsedTempoMap = parsed.markers
+        .map(m => {
+          const match = /^Tempo:\s*(\d+(?:\.\d+)?)/i.exec(m.name || '');
+          return match ? { time: m.position / parsedSampleRate, bpm: Number(match[1]) } : null;
+        })
+        .filter(t => t && Number.isFinite(t.bpm) && t.bpm > 0)
+        .sort((a, b) => a.time - b.time)
+        .filter((t, i, all) => i === 0 || t.time !== all[i - 1].time);
+
+      // маркеры → секунды, фильтр служебных Logic
+      parsedMarkers = parsed.markers
+        .map(m => ({ id: m.id, name: m.name || `Marker ${m.id}`, time: m.position / parsedSampleRate, loop: false }))
+        .filter(m => !/^(Tempo:|Timestamp:|Marker \d+$)/.test(m.name))
+        .sort((a, b) => a.time - b.time);
+
+      if (parsed.formType === 'AIFC' && parsed.compression !== 'NONE') {
+        throw new Error(`Сжатый AIFC (${parsed.compression || 'неизвестный код'}) не поддерживается`);
+      }
+      decodedBuffer = await pcmToAudioBuffer(ab, parsed.audio, parsed.channels, parsed.sampleRate, parsed.sampwidth, reportProgress);
+    }
+    if (requestId !== audioLoadRequestId) return;
+    const decodedPeaks = await buildWaveformPeaks(decodedBuffer, reportProgress);
+    if (requestId !== audioLoadRequestId) return;
+    const normalization = await analyzeAndNormalizePlayback(decodedBuffer, reportProgress);
+    if (requestId !== audioLoadRequestId) return;
+    // сброс состояния плеера
+    if (playing) {
+      const old = source;
+      source = null;
+      if (old) { old.onended = null; try { old.stop(); } catch {} }
+      playing = false;
+      cancelAnimationFrame(rafId);
+    }
+    stopMetronomeTimer();
+    audioGateNode = null;
+    gateScheduledCycle = -1;
+    if (pendingAudioContext) {
+      const previousAudioContext = audioCtx;
+      audioCtx = pendingAudioContext;
+      pendingAudioContext = null;
+      if (previousAudioContext && previousAudioContext !== audioCtx) {
+        try { await previousAudioContext.close(); } catch {}
+      }
+    }
+    buffer = decodedBuffer;
+    sampleRate = parsedSampleRate;
+    tempoMap = parsedTempoMap;
+    markers = parsedMarkers;
+    waveformPeaks = decodedPeaks;
+    playbackNormalization = normalization;
+    playbackNormalizationGain = normalization.gain;
+    document.body.classList.toggle('no-markers', markers.length === 0);
+    document.body.classList.toggle('no-tempo', tempoMap.length === 0);
+    wavePanel.classList.add('loaded');
+    goToStartBtn.disabled = false;
+    startFromFileBeginning = false;
+    // Освобождаем ссылку на исходный массив до отрисовки и воспроизведения.
+    ab = null;
+    metronomeEnabled = false;
+    updateMetronomeButton();
+    source = null;
+    offset = 0;
+    activeMarkerIdx = -1;
+    selectedMarkerIdx = -1;
+    loopFrom = -1;
+    loopTo = -1;
+    loopEndGuard = false;
+    preCountTargetTime = null;
+    preCountActive = false;
+    updateLoopOffBtn();
+    updateMetronomeButton();
+    playBtn.textContent = '▶︎';
+    timeEl.textContent = '00:00';
+    durEl.textContent = fmtTime(buffer.duration);
+
+    const shownTempos = tempoMap
+      .map(t => t.bpm)
+      .filter((bpm, i, all) => i === 0 || bpm !== all[i - 1]);
+    const tempoText = shownTempos.length
+      ? `${shownTempos.map(bpm => `${bpm} BPM`).join(' → ')}`
+      : 'не найден';
+    const fileNameInfo = document.createElement('span');
+    fileNameInfo.className = 'file-name';
+    fileNameInfo.textContent = file.name;
+    const desktopInfo = document.createElement('span');
+    desktopInfo.className = 'file-desktop';
+    desktopInfo.textContent = isMp3
+      ? ` • ${fmtTime(buffer.duration)} • ${sampleRate} Гц • ${normalization.summary}`
+      : ` • ${fmtTime(buffer.duration)} • ${sampleRate} Гц • ${buffer.numberOfChannels} кан. • маркеров: ${markers.length} • темп: ${tempoText} • ${normalization.summary}`;
+    const mobileInfo = document.createElement('span');
+    mobileInfo.className = 'file-mobile';
+    mobileInfo.textContent = isMp3
+      ? `Длительность: ${fmtTime(buffer.duration)}`
+      : `Темп: ${tempoText} • Длительность: ${fmtTime(buffer.duration)}`;
+    clearLoadingProgress();
+    info.replaceChildren(fileNameInfo, desktopInfo, mobileInfo);
+
+    drawWaveform(buffer, 0);
+    renderMarkers();
+    renderMarkerList();
+    fileStatus.textContent = `Загружен: ${file.name}`;
+    if (saveForNextVisit) {
+      try {
+        await saveLastAudioFile(file, () => requestId === audioLoadRequestId);
+      } catch (storageError) {
+        if (requestId !== audioLoadRequestId) return;
+        console.warn('Не удалось сохранить аудио для следующего посещения:', storageError);
+        const saveNotice = document.createElement('span');
+        saveNotice.textContent = ' • Не удалось сохранить аудио в браузере';
+        saveNotice.title = 'Возможно, в хранилище браузера недостаточно места';
+        info.appendChild(saveNotice);
+      }
+    }
+  } catch (err) {
+    if (requestId !== audioLoadRequestId) return;
+    console.error(err);
+    clearLoadingProgress();
+    info.textContent = 'Ошибка: ' + err.message;
+  } finally {
+    if (pendingAudioContext) {
+      try { await pendingAudioContext.close(); } catch {}
+    }
+  }
+}
+
+async function restoreLastAudioFile() {
+  try {
+    const saved = await getLastAudioFile();
+    if (audioLoadRequestId !== 0 || !saved || !saved.blob) return;
+    const restoredFile = new File([saved.blob], saved.name || 'audio.aiff', {
+      type: saved.type || saved.blob.type || 'audio/aiff',
+      lastModified: saved.lastModified || Date.now()
+    });
+    await loadAudioFile(restoredFile, false, ++audioLoadRequestId);
+  } catch (err) {
+    console.warn('Не удалось восстановить сохранённое аудио:', err);
+  }
+}
+
+// ============================================================
+// Отрисовка волны
+// ============================================================
+function usesScrollingWaveform() {
+  return !!buffer;
+}
+
+function getWaveWindowSeconds() {
+  if (window.matchMedia('(max-width: 680px) and (orientation: portrait)').matches) {
+    return MOBILE_WAVE_SECONDS;
+  }
+  const width = canvas.clientWidth || window.innerWidth;
+  return Math.max(24, Math.min(60, width * 0.045));
+}
+
+async function buildWaveformPeaks(buf, reportProgress = setLoadingProgress) {
+  const data = buf.getChannelData(0);
+  const framesPerPeak = Math.max(1, Math.floor(buf.sampleRate / WAVE_PEAKS_PER_SECOND));
+  const count = Math.ceil(data.length / framesPerPeak);
+  const min = new Float32Array(count);
+  const max = new Float32Array(count);
+  min.fill(1);
+  max.fill(-1);
+  const chunkFrames = 1048576;
+
+  for (let first = 0; first < data.length; first += chunkFrames) {
+    const end = Math.min(data.length, first + chunkFrames);
+    for (let i = first; i < end; i++) {
+      const peak = Math.floor(i / framesPerPeak);
+      const value = data[i];
+      if (value < min[peak]) min[peak] = value;
+      if (value > max[peak]) max[peak] = value;
+    }
+    reportProgress('Подготовка формы волны', 70 + end / data.length * 15);
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  return { min, max, secondsPerPeak: framesPerPeak / buf.sampleRate };
+}
+
+function createKWeightingFilters(sampleRate) {
+  // ITU-R BS.1770 K-weighting filters, bilinear-transform coefficients.
+  const shelf = [
+    1.53512485958697, -2.69169618940638, 1.19839281085285,
+    -1.69065929318241, 0.73248077421585
+  ];
+  const highPass = [1, -2, 1, -1.99004745483398, 0.99007225036621];
+  // Published coefficients are defined for 48 kHz. Recalculate equivalent
+  // digital filters at other rates from the analog poles/zeros.
+  if (sampleRate === 48000) return [shelf, highPass];
+  // K-weighting shelf uses the standard BS.1770 analog pre-filter constants.
+  const f0 = 1681.974450955533, gain = 3.999843853973347, q = 0.7071752369554196;
+  const A = Math.pow(10, gain / 40), w0 = 2 * Math.PI * f0 / sampleRate;
+  const alpha = Math.sin(w0) / (2 * q), c = Math.cos(w0);
+  const a0 = (A + 1) - (A - 1) * c + 2 * Math.sqrt(A) * alpha;
+  const sh = [
+    (A * ((A + 1) + (A - 1) * c + 2 * Math.sqrt(A) * alpha)) / a0,
+    (-2 * A * ((A - 1) + (A + 1) * c)) / a0,
+    (A * ((A + 1) + (A - 1) * c - 2 * Math.sqrt(A) * alpha)) / a0,
+    (-2 * (-(A - 1) + (A + 1) * c)) / a0,
+    ((A + 1) - (A - 1) * c - 2 * Math.sqrt(A) * alpha) / a0
+  ];
+  const hpF0 = 38.13547087602444, hpQ = 0.5003270373238773;
+  const hpW = 2 * Math.PI * hpF0 / sampleRate, hpAlpha = Math.sin(hpW) / (2 * hpQ);
+  const hpCos = Math.cos(hpW), hpA0 = 1 + hpAlpha;
+  const hp = [
+    ((1 + hpCos) / 2) / hpA0,
+    (-(1 + hpCos)) / hpA0,
+    ((1 + hpCos) / 2) / hpA0,
+    (-2 * hpCos) / hpA0,
+    (1 - hpAlpha) / hpA0
+  ];
+  return [[sh[0], sh[1], sh[2], sh[3], sh[4]], hp];
+}
+
+async function getKWeightedBlockEnergies(data, shelf, highPass, step, reportProgress, channelIndex, totalChannels) {
+  const [sb0, sb1, sb2, sa1, sa2] = shelf;
+  const [hb0, hb1, hb2, ha1, ha2] = highPass;
+  const segmentCount = Math.floor(data.length / step);
+  const blockEnergies = new Float64Array(Math.max(0, segmentCount - 3));
+  const segmentEnergies = new Float64Array(4);
+  let sx1 = 0, sx2 = 0, sy1 = 0, sy2 = 0;
+  let hx1 = 0, hx2 = 0, hy1 = 0, hy2 = 0;
+  let sum = 0, segment = 0;
+  for (let i = 0; i < segmentCount * step; i++) {
+    const x = data[i];
+    const shelfY = sb0 * x + sb1 * sx1 + sb2 * sx2 - sa1 * sy1 - sa2 * sy2;
+    sx2 = sx1; sx1 = x; sy2 = sy1; sy1 = shelfY;
+    const y = hb0 * shelfY + hb1 * hx1 + hb2 * hx2 - ha1 * hy1 - ha2 * hy2;
+    hx2 = hx1; hx1 = shelfY; hy2 = hy1; hy1 = y;
+    sum += y * y;
+    if ((i + 1) % step === 0) {
+      segmentEnergies[segment % 4] = sum;
+      if (segment >= 3) {
+        blockEnergies[segment - 3] = (segmentEnergies[0] + segmentEnergies[1] + segmentEnergies[2] + segmentEnergies[3]) / (step * 4);
+      }
+      segment++;
+      sum = 0;
+    }
+    if (i > 0 && i % 1048576 === 0) {
+      reportProgress('Анализ громкости', 85 + ((channelIndex + i / data.length) / totalChannels) * 7);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  }
+  return blockEnergies;
+}
+
+async function analyzeAndNormalizePlayback(buf, reportProgress = setLoadingProgress) {
+  const sampleRate = buf.sampleRate;
+  const [shelf, highPass] = createKWeightingFilters(sampleRate);
+  const channels = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+  const step = Math.max(1, Math.round(sampleRate * 0.1));
+  const channelBlocks = [];
+  for (let c = 0; c < channels.length; c++) {
+    channelBlocks.push(await getKWeightedBlockEnergies(channels[c], shelf, highPass, step, reportProgress, c, channels.length));
+  }
+  const blockCount = channelBlocks.length ? Math.min(...channelBlocks.map(data => data.length)) : 0;
+  const blocks = [];
+  for (let block = 0; block < blockCount; block++) {
+    let energy = 0;
+    for (let c = 0; c < channelBlocks.length; c++) {
+      const channelEnergyWeight = c === 3 ? 0 : (c === 2 || c >= 4 ? 1.41 : 1);
+      if (!channelEnergyWeight) continue;
+      energy += channelEnergyWeight * channelBlocks[c][block];
+    }
+    if (energy > 0) blocks.push(energy);
+  }
+  const loudness = energy => -0.691 + 10 * Math.log10(energy);
+  const absoluteGated = blocks.filter(energy => loudness(energy) >= -70);
+  const ungatedMean = absoluteGated.length
+    ? absoluteGated.reduce((sum, energy) => sum + energy, 0) / absoluteGated.length : 0;
+  const relativeThreshold = ungatedMean ? loudness(ungatedMean) - 10 : -70;
+  const gated = absoluteGated.filter(energy => loudness(energy) >= Math.max(-70, relativeThreshold));
+  const integratedEnergy = gated.length ? gated.reduce((sum, energy) => sum + energy, 0) / gated.length : 0;
+  const integratedLufs = integratedEnergy ? loudness(integratedEnergy) : -70;
+  let truePeak = 0;
+  let truePeakDbtp = null;
+  if (ENABLE_TRUE_PEAK_ANALYSIS) {
+  // 4-phase, 48th-order FIR interpolator from ITU-R BS.1770 Annex 2.
+  const truePeakPhases = [
+    [0.001708984375, 0.010986328125, -0.0196533203125, 0.033203125, -0.0594482421875, 0.1373291015625, 0.97216796875, -0.102294921875, 0.047607421875, -0.026611328125, 0.014892578125, -0.00830078125],
+    [-0.0291748046875, 0.029296875, -0.0517578125, 0.089111328125, -0.16650390625, 0.465087890625, 0.77978515625, -0.2003173828125, 0.1015625, -0.0582275390625, 0.0330810546875, -0.0189208984375],
+    [-0.0189208984375, 0.0330810546875, -0.0582275390625, 0.1015625, -0.2003173828125, 0.77978515625, 0.465087890625, -0.16650390625, 0.089111328125, -0.0517578125, 0.029296875, -0.0291748046875],
+    [-0.00830078125, 0.014892578125, -0.026611328125, 0.047607421875, -0.102294921875, 0.97216796875, 0.1373291015625, -0.0594482421875, 0.033203125, -0.0196533203125, 0.010986328125, 0.001708984375]
+  ];
+  const phaseL1Max = Math.max(...truePeakPhases.map(phase => phase.reduce((sum, value) => sum + Math.abs(value), 0)));
+  let samplePeak = 0;
+  for (let c = 0; c < channels.length; c++) {
+    const channel = channels[c];
+    for (let i = 0; i < channel.length; i++) {
+      samplePeak = Math.max(samplePeak, Math.abs(channel[i]));
+      if (i > 0 && i % 1048576 === 0) {
+        reportProgress('Анализ true peak', 92 + ((c + i / channel.length) / channels.length) * 2);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+  }
+  truePeak = samplePeak;
+  const candidateThreshold = samplePeak / phaseL1Max;
+  for (let c = 0; c < channels.length; c++) {
+    const channel = channels[c];
+    let processedUntil = -1;
+    for (let i = 0; i < channel.length; i++) {
+      // A window can exceed the largest source sample only if at least one
+      // input sample exceeds samplePeak / sum(abs(FIR coefficients)). Find
+      // those samples first, then process the union of their FIR windows.
+      if (Math.abs(channel[i]) > candidateThreshold) {
+        const lastCenter = Math.min(channel.length - 1, i + 5);
+        for (let center = Math.max(0, i - 6); center <= lastCenter; center++) {
+          if (center <= processedUntil) continue;
+          for (let phase = 0; phase < 4; phase++) {
+            let value = 0;
+            const coeffs = truePeakPhases[phase];
+            for (let tap = 0; tap < coeffs.length; tap++) {
+              const frame = center + tap - 5;
+              if (frame >= 0 && frame < channel.length) value += channel[frame] * coeffs[tap];
+            }
+            truePeak = Math.max(truePeak, Math.abs(value));
+          }
+          processedUntil = center;
+        }
+      }
+      if (i > 0 && i % 1048576 === 0) {
+        reportProgress('Анализ true peak', 94 + ((c + i / channel.length) / channels.length) * 6);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+  }
+  truePeakDbtp = truePeak > 0 ? 20 * Math.log10(truePeak) : -Infinity;
+  }
+  const loudnessGainDb = TARGET_INTEGRATED_LUFS - integratedLufs;
+  const peakLimitedGainDb = ENABLE_TRUE_PEAK_ANALYSIS ? MAX_TRUE_PEAK_DBTP - truePeakDbtp : Infinity;
+  const gainDb = Math.min(loudnessGainDb, peakLimitedGainDb);
+  const gain = Math.pow(10, gainDb / 20);
+  const actualLufs = integratedLufs + gainDb;
+  reportProgress('Анализ громкости', 100);
+  const gainLabel = `${gainDb < 0 ? '−' : '+'}${Math.abs(gainDb).toFixed(1)} dB`;
+  const summary = ENABLE_TRUE_PEAK_ANALYSIS
+    ? `≈ ${actualLufs.toFixed(1)} LUFS • ${gainLabel} • потолок −1 dBTP`
+    : `≈ ${actualLufs.toFixed(1)} LUFS • ${gainLabel} • True Peak временно отключён`;
+  return { integratedLufs, truePeakDbtp, gainDb, gain, actualLufs, summary };
+}
+
+function getWaveContext() {
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+  const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  return { ctx: canvas.getContext('2d'), width, height };
+}
+
+function drawWaveform(buf, time = offset) {
+  if (!waveformPeaks) return;
+  const { ctx, width, height } = getWaveContext();
+  const amp = height / 2;
+  const peaks = waveformPeaks;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#4ec9b0';
+
+  if (usesScrollingWaveform()) {
+    const center = Math.max(0, Math.min(time, buf.duration));
+    const windowSeconds = getWaveWindowSeconds();
+    const viewStart = center - windowSeconds / 2;
+    for (let x = 0; x < width; x++) {
+      const t0 = viewStart + x / width * windowSeconds;
+      const t1 = viewStart + (x + 1) / width * windowSeconds;
+      const first = Math.max(0, Math.floor(t0 / peaks.secondsPerPeak));
+      const last = Math.min(peaks.min.length, Math.max(first + 1, Math.ceil(t1 / peaks.secondsPerPeak)));
+      if (t1 <= 0 || t0 >= buf.duration) continue;
+      let min = 1, max = -1;
+      for (let i = first; i < last; i++) {
+        if (peaks.min[i] < min) min = peaks.min[i];
+        if (peaks.max[i] > max) max = peaks.max[i];
+      }
+      if (max < min) continue;
+      const y = (1 + min) * amp;
+      const hh = Math.max(1, (max - min) * amp);
+      ctx.fillRect(x, y, 1, hh);
+    }
+    return;
+  }
+
+  for (let x = 0; x < width; x++) {
+    const first = Math.floor(x * peaks.min.length / width);
+    const last = Math.min(peaks.min.length, Math.max(first + 1, Math.ceil((x + 1) * peaks.min.length / width)));
+    let min = 1, max = -1;
+    for (let i = first; i < last; i++) {
+      if (peaks.min[i] < min) min = peaks.min[i];
+      if (peaks.max[i] > max) max = peaks.max[i];
+    }
+    const y = (1 + min) * amp;
+    const hh = Math.max(1, (max - min) * amp);
+    ctx.fillRect(x, y, 1, hh);
+  }
+}
+
+function getWaveDisplayTime() {
+  if (!buffer) return 0;
+  const time = playing ? currentPlaybackTime() : offset;
+  return Math.max(0, Math.min(time, buffer.duration));
+}
+
+function updateWaveDisplay(time = getWaveDisplayTime()) {
+  if (!buffer) return;
+  drawWaveform(buffer, time);
+  updateMarkerPositions(time);
+}
+
+// ============================================================
+// Маркеры на таймлайне
+// ============================================================
+function renderMarkers() {
+  timeline.innerHTML = '';
+  if (!buffer) return;
+  const dur = buffer.duration;
+
+  // подсветка отрезка цикла: от маркера in до маркера out (или конца трека)
+  const loop = getLoopRange();
+  if (loop) {
+    const region = document.createElement('div');
+    region.className = 'loop-region';
+    region.style.left = (loop.start / dur) * 100 + '%';
+    region.style.width = ((loop.end - loop.start) / dur) * 100 + '%';
+    timeline.appendChild(region);
+
+    const startPct = (loop.start / dur) * 100;
+    const endPct = (loop.end / dur) * 100;
+    if (startPct > 0) {
+      const before = document.createElement('div');
+      before.className = 'loop-dim before';
+      before.style.left = '0';
+      before.style.width = startPct + '%';
+      timeline.appendChild(before);
+    }
+    if (endPct < 100) {
+      const after = document.createElement('div');
+      after.className = 'loop-dim after';
+      after.style.left = endPct + '%';
+      after.style.width = (100 - endPct) + '%';
+      timeline.appendChild(after);
+    }
+  }
+
+  markers.forEach((m, i) => {
+    const left = (m.time / dur) * 100;
+    const inLoop = isInLoop(i);
+    // при нескольких отметках маркер-выход (следующий после последнего
+    // отмеченного) тоже подсвечивается: он закрывает отрезок
+    const exit = isLoopExitMarker(i);
+    // маркер вне цикла: клик по нему перевключает цикл (см. selectMarker)
+    const locked = loopFrom >= 0 && !inLoop && !exit;
+
+    const line = document.createElement('div');
+    line.className = 'marker' + ((inLoop || exit) ? ' loop' : '') + (locked ? ' locked' : '');
+    line.dataset.idx = i;
+    line.style.left = left + '%';
+    // Вертикальная линия — только визуальный указатель; выбор выполняет подпись.
+    line.title = `${m.name} — ${fmtTime(m.time)}`;
+    timeline.appendChild(line);
+
+    const label = document.createElement('div');
+    label.className = 'marker-label' + ((inLoop || exit) ? ' loop' : '') + (locked ? ' locked' : '');
+    label.dataset.idx = i;
+    label.onclick = () => selectMarker(i);
+    label.oncontextmenu = e => e.preventDefault();
+    label.style.left = left + '%';
+    label.textContent = m.name;
+    timeline.appendChild(label);
+  });
+  updateMarkerPositions(getWaveDisplayTime());
+}
+
+function updateMarkerPositions(time) {
+  if (!buffer) return;
+  const dur = buffer.duration;
+  const scrolling = usesScrollingWaveform();
+  const windowSeconds = getWaveWindowSeconds();
+  const center = Math.max(0, Math.min(time, dur));
+  const viewStart = scrolling ? center - windowSeconds / 2 : 0;
+  const viewEnd = scrolling ? center + windowSeconds / 2 : dur;
+  const toPct = t => scrolling
+    ? (t - viewStart) / windowSeconds * 100
+    : t / dur * 100;
+
+  const loop = getLoopRange();
+  const loopRegion = timeline.querySelector('.loop-region');
+  if (loopRegion) {
+    const leftTime = Math.max(viewStart, loop.start);
+    const rightTime = Math.min(viewEnd, loop.end);
+    loopRegion.style.display = rightTime > leftTime ? '' : 'none';
+    loopRegion.style.left = toPct(leftTime) + '%';
+    loopRegion.style.width = Math.max(0, toPct(rightTime) - toPct(leftTime)) + '%';
+  }
+
+  const dimBefore = timeline.querySelector('.loop-dim.before');
+  if (dimBefore && loop) {
+    const leftTime = Math.max(viewStart, 0);
+    const rightTime = Math.min(viewEnd, loop.start);
+    dimBefore.style.display = rightTime > leftTime ? '' : 'none';
+    dimBefore.style.left = toPct(leftTime) + '%';
+    dimBefore.style.width = Math.max(0, toPct(rightTime) - toPct(leftTime)) + '%';
+  }
+  const dimAfter = timeline.querySelector('.loop-dim.after');
+  if (dimAfter && loop) {
+    const leftTime = Math.max(viewStart, loop.end);
+    const rightTime = Math.min(viewEnd, dur);
+    dimAfter.style.display = rightTime > leftTime ? '' : 'none';
+    dimAfter.style.left = toPct(leftTime) + '%';
+    dimAfter.style.width = Math.max(0, toPct(rightTime) - toPct(leftTime)) + '%';
+  }
+
+  timeline.querySelectorAll('.marker, .marker-label').forEach(el => {
+    const markerTime = markers[Number(el.dataset.idx)]?.time;
+    if (markerTime === undefined) return;
+    const visible = markerTime >= viewStart && markerTime <= viewEnd;
+    el.style.display = visible ? '' : 'none';
+    el.style.left = toPct(markerTime) + '%';
+  });
+}
+
+// ============================================================
+// Цикл. Чекбоксами отмечаются маркеры, но в цикле они должны идти подряд:
+// отметки через один (и более) не допускаются.
+//   один отмеченный маркер  -> цикл на его собственный отрезок:
+//                              от него до следующего маркера (или конца трека);
+//   несколько отмеченных    -> от первого отмеченного до маркера, который идёт
+//                              следующим после последнего отмеченного.
+// ============================================================
+
+// отметки (m.loop) → непрерывный диапазон индексов [loopFrom, loopTo]
+function syncLoopState() {
+  loopFrom = -1;
+  loopTo = -1;
+  markers.forEach((m, i) => {
+    if (!m.loop) return;
+    if (loopFrom < 0) loopFrom = i;
+    loopTo = i;
+  });
+  const count = markers.filter(m => m.loop).length;
+  // отметки не подряд — диапазон не собирается, цикл выключен
+  if (loopFrom >= 0 && loopTo - loopFrom + 1 !== count) {
+    loopFrom = -1;
+    loopTo = -1;
+  }
+  loopEndGuard = getLoopRange() !== null;
+}
+
+// индекс маркера, которым закрывается отрезок цикла: следующий после последнего
+// отмеченного; при одной отметке — следующий после неё.
+// -1 — закрывать нечем, играем до конца трека
+function getLoopExitIdx() {
+  if (loopFrom < 0) return -1;
+  const last = loopTo > loopFrom ? loopTo : loopFrom;
+  return last + 1 < markers.length ? last + 1 : -1;
+}
+
+function getLoopRange() {
+  if (!buffer || loopFrom < 0 || loopFrom >= markers.length) return null;
+  const start = markers[loopFrom].time;
+  const exitIdx = getLoopExitIdx();
+  const end = exitIdx >= 0 ? markers[exitIdx].time : buffer.duration;
+  // пустой/перевёрнутый отрезок (два маркера с одинаковым временем) не зацикливаем
+  if (!(end > start)) return null;
+  return { start, end };
+}
+
+// маркер в цикле (участвует в отрезке или закрывает его)
+function isInLoop(i) {
+  return loopFrom >= 0 && i >= loopFrom && i <= loopTo;
+}
+
+// маркер, закрывающий отрезок при нескольких отметках (например, D при A,B,C)
+function isLoopExitMarker(i) {
+  return loopTo > loopFrom && getLoopExitIdx() === i;
+}
+
+// следующий маркер завершает текущий участок и может быть добавлен в цикл
+function isLoopGuardMarker(i) {
+  return getLoopExitIdx() === i;
+}
+
+// можно ли поставить отметку, не оставляя дырок: между крайними отметками
+// и внутри них все маркеры должны быть отмечены
+function canMarkLoop(idx) {
+  if (loopFrom < 0) return true;
+  const from = Math.min(loopFrom, idx);
+  const to = Math.max(loopTo, idx);
+  for (let i = from; i <= to; i++) {
+    if (i !== idx && (!markers[i] || !markers[i].loop)) return false;
+  }
+  return true;
+}
+
+// Снятие промежуточной отметки разорвало бы непрерывный диапазон цикла.
+function canUnmarkLoop(idx) {
+  return loopFrom < 0 || !markers[idx].loop || idx === loopFrom || idx === loopTo;
+}
+
+// отметка/снятие маркера (чекбокс в списке)
+function toggleLoop(idx, on, { preservePlaybackPosition = false } = {}) {
+  if (idx < 0 || idx >= markers.length) return;
+
+  const preservedPosition = preservePlaybackPosition && loopFrom >= 0
+    ? (playing ? currentPlaybackTime() : offset)
+    : null;
+
+  if (on) {
+    if (!canMarkLoop(idx)) {
+      renderMarkerList(); // вернуть чекбокс в прежнее состояние
+      return;
+    }
+  } else if (!canUnmarkLoop(idx)) {
+    renderMarkerList(); // восстановить checkbox, если браузер передал change
+    return;
+  } else if (loopFrom >= 0 && markers[idx].loop && markers.filter(m => m.loop).length === 1) {
+    // При снятии последней отметки снимаем loop у текущего AudioBufferSourceNode,
+    // иначе звук продолжил бы зацикливаться при уже пустых чекбоксах.
+    const position = currentPlaybackTime();
+    const oldSource = source;
+    liftSourceLoop();
+    // liftSourceLoop может дорезать почти завершившийся цикл новым источником.
+    // Если источник тот же, сдвигаем его временную базу к позиции текущего круга.
+    if (source && source === oldSource && !source.loop) {
+      startedAt = audioCtx.currentTime - position;
+      offset = position;
+    }
+  }
+  markers[idx].loop = !!on;
+
+  syncLoopState();
+  if (loopFrom < 0) {
+    selectedMarkerIdx = -1;
+    activeMarkerIdx = -1;
+    highlightNearestMarker(playing ? currentPlaybackTime() : offset);
+  }
+  refreshLoopUI(preservedPosition);
+}
+
+// кнопка «Отключить цикл» активна, только когда есть что отключать
+function updateLoopOffBtn() {
+  loopOffBtn.disabled = loopFrom < 0;
+}
+
+// снятие цикла с уже звучащего источника: выключаем у него собственное
+// зацикливание. Звук при этом не прерывается ни на секунду — источник просто
+// уходит за конец отрезка и играет дальше, как обычный.
+// Если до конца отрезка осталось меньше 15 мс, источник успел бы «обернуться»
+// с начала: тогда текущий источник гасим и продолжаем звук новым с позиции
+// конца отрезка (это просто дорез одного источника, слышимой паузы нет).
+function liftSourceLoop() {
+  const src = source;
+  if (!src || !playing || !src.loop) return;
+  const now = audioCtx.currentTime;
+  const remaining = src.loopEnd > 0 ? startedAt + src.loopEnd - now : Infinity;
+  if (remaining < 0.015) {
+    const resume = Math.min(Math.max(src.loopEnd, 0), buffer.duration);
+    src.onended = null;
+    try { src.stop(now + 0.005); } catch {}
+    cancelAnimationFrame(rafId);
+    source = null;
+    startSource(resume);
+    return;
+  }
+  src.loop = false;
+}
+
+// отключение цикла: снимаются все отметки, подсветка гаснет.
+// Воспроизведение продолжается как будто цикла и не было: звучащий источник
+// просто перестаёт зацикливаться и уходит дальше по треку
+function disableLoop() {
+  if (loopFrom < 0) return;
+  liftSourceLoop();
+  markers.forEach(m => { m.loop = false; });
+  syncLoopState();
+  refreshLoopUI();
+}
+
+// перевключение выделенного диапазона (клик по маркеру вне него):
+// отмечаются все маркеры между границей диапазона и этим маркером
+function setLoopSpan(from, to) {
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  markers.forEach((m, i) => { m.loop = i >= lo && i <= hi; });
+  syncLoopState();
+  refreshLoopUI();
+}
+
+function refreshLoopUI(preservedPosition = null) {
+  // подсветка списка (без пересоздания DOM — чтобы клик по чекбоксу не терял фокус)
+  document.querySelectorAll('#markerList .item').forEach(el => {
+    applyLoopRowState(el, Number(el.dataset.idx));
+  });
+  renderMarkers();
+  updateFilterCount(document.querySelectorAll('#markerList .item').length);
+  updateLoopOffBtn();
+
+  // перемотка на начало диапазона; seekTo сохраняет состояние play/pause
+  const r = loopEndGuard ? getLoopRange() : null;
+  if (r) {
+    preCountTargetTime = r.start;
+    if (preservedPosition !== null) {
+      seekTo(preservedPosition, true);
+      activeMarkerIdx = -1;
+      highlightNearestMarker(playing ? currentPlaybackTime() : offset);
+    } else {
+      const startAt = preCountEnabled ? timeBeforeOneBar(r.start) : r.start;
+      seekTo(startAt, preCountEnabled);
+      // При первом включении цикла подсветка сразу должна соответствовать
+      // его первому маркеру, даже если прежний активный маркер был перед ним.
+      activeMarkerIdx = loopFrom;
+    }
+    selectedMarkerIdx = -1;
+  } else if (loopFrom < 0) {
+    preCountTargetTime = null;
+    preCountActive = false;
+  }
+  applyMarkerHighlight();
+}
+
+// состояние строки списка: отмеченные маркеры, недоступные для отметки
+// (отметка через пропуск) и «сторожевой» маркер, закрывающий отрезок
+function applyLoopRowState(el, i) {
+  const checked = markers[i].loop;
+  const guard = !checked && isLoopGuardMarker(i);
+  const locked = checked
+    ? !canUnmarkLoop(i)
+    : loopFrom >= 0 && !canMarkLoop(i);
+  el.classList.toggle('looped', checked);
+  el.classList.toggle('loop-guard', guard);
+  el.classList.toggle('loop-outside', loopFrom >= 0 && !checked);
+  el.classList.toggle('loop-locked', locked);
+  const cb = el.querySelector('.loop');
+  if (!cb) return;
+  cb.checked = checked;
+  cb.disabled = locked;
+  cb.title = locked
+    ? checked
+      ? 'Промежуточный маркер нельзя снять: это разорвёт цикл'
+      : 'Только подряд идущие маркеры: сначала отметьте ближний к отмеченным'
+    : checked
+      ? 'Убрать из цикла'
+    : guard
+      ? 'Добавить следующий маркер в цикл'
+        : 'Включить в цикл';
+  cb.style.visibility = '';
+}
+
+// ============================================================
+// Список маркеров
+// ============================================================
+function renderMarkerList() {
+  markerList.innerHTML = '';
+  let shown = 0;
+  markers.forEach((m, i) => {
+    if (filterMode === 'parts' && !isStructureMarker(m.name)) return;
+    shown++;
+    const d = document.createElement('div');
+    d.className = 'item';
+    d.dataset.idx = i;
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'loop';
+    cb.onclick = (e) => e.stopPropagation();
+    cb.onchange = () => toggleLoop(i, cb.checked);
+    d.appendChild(cb);
+
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = String(i + 1);
+    d.appendChild(num);
+
+    const name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = m.name;
+    d.appendChild(name);
+
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = fmtTime(m.time);
+    d.appendChild(t);
+
+    applyLoopRowState(d, i);
+    d.onclick = e => {
+      if (e.target.closest('.loop')) return;
+      if (playing) {
+        const playingMarkerIdx = preCountActive && selectedMarkerIdx >= 0
+          ? selectedMarkerIdx
+          : activeMarkerIdx;
+        if (i === playingMarkerIdx) {
+          pause();
+        } else {
+          selectMarker(i);
+        }
+      } else {
+        selectMarker(i);
+        play();
+      }
+    };
+
+    markerList.appendChild(d);
+  });
+
+  updateFilterCount(shown);
+  updateLoopOffBtn();
+  applyMarkerHighlight();
+}
+
+function updateFilterCount(shown) {
+  if (!markers.length) {
+    filterCountEl.textContent = '';
+    filterCountEl.classList.remove('looping');
+    return;
+  }
+  let text = filterMode === 'parts' ? `показано ${shown} из ${markers.length}` : `${markers.length}`;
+  if (loopFrom >= 0 && markers[loopFrom]) {
+    // «цикл: <метки> → <чем заканчивается отрезок>»
+    const names = markers.slice(loopFrom, loopTo + 1).map(m => m.name);
+    const exitIdx = getLoopExitIdx();
+    const exitName = exitIdx >= 0 ? markers[exitIdx].name : 'конец трека';
+    text += ` • цикл: ${names.join(', ')} → ${exitName}`;
+    filterCountEl.classList.add('looping');
+  } else {
+    filterCountEl.classList.remove('looping');
+  }
+  filterCountEl.textContent = text;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[c]);
+}
+
+// секунды → ММ:СС (например 83 → "01:23")
+function fmtTime(t) {
+  const total = Math.max(0, Math.floor(t));
+  const m = String(Math.floor(total / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+// ============================================================
+// Плейбек
+// ============================================================
+function hasRepeatedPreCountLoop() {
+  return preCountEnabled && preCountAlwaysEnabled && loopFrom >= 0 && tempoMap.length > 0;
+}
+
+function getLoopPlaybackStart(loop = getLoopRange()) {
+  if (!loop) return 0;
+  return hasRepeatedPreCountLoop()
+    ? Math.max(0, timeBeforeOneBar(loop.start))
+    : loop.start;
+}
+
+// позиция воспроизведения/паузы, приведённая к отрезку цикла:
+// при включённом цикле воспроизведение не выходит за [start, end),
+// поэтому перемотка за границу возвращает на начало отрезка
+function clampToLoop(t) {
+  // если у текущего источника петля уже выключена (цикл отключили на ходу),
+  // ограничения нет — воспроизведение живёт как обычное
+  const r = loopEndGuard && !(source && !source.loop) ? getLoopRange() : null;
+  if (!r) return Math.max(0, Math.min(t, buffer.duration));
+  const playbackStart = getLoopPlaybackStart(r);
+  if (t < playbackStart || t >= r.end) return playbackStart;
+  return t;
+}
+
+// Позиция источника с loop отражает прошедшее время без учёта его переходов
+// через границу, поэтому для интерфейса и паузы приводим её к текущему кругу.
+function currentPlaybackTime() {
+  const elapsed = audioCtx.currentTime - startedAt;
+  const loop = source && source.loop ? getLoopRange() : null;
+  if (!loop) return Math.min(elapsed, buffer.duration);
+  const playbackStart = getLoopPlaybackStart(loop);
+  if (elapsed < playbackStart) return elapsed; // отсчёт перед входом в повтор цикла
+  const length = loop.end - playbackStart;
+  return playbackStart + (Math.max(0, elapsed - playbackStart) % length);
+}
+
+function updateMetronomeButton() {
+  metronomeBtn.disabled = tempoMap.length === 0;
+  preCountToggle.disabled = tempoMap.length === 0;
+  preCountAlwaysToggle.disabled = tempoMap.length === 0 || !preCountEnabled;
+  if (!tempoMap.length) {
+    preCountEnabled = false;
+    preCountToggle.checked = false;
+    preCountAlwaysEnabled = false;
+    preCountAlwaysToggle.checked = false;
+  }
+  metronomeBtn.classList.toggle('active', metronomeEnabled);
+  metronomeBtn.textContent = `Метроном: ${metronomeEnabled ? 'вкл.' : 'выкл.'}`;
+  metronomeBtn.title = tempoMap.length
+    ? `Синхронизация по Tempo-маркерам AIFF: ${tempoMap.map(t => `${t.bpm} BPM`).join(' → ')}`
+    : 'В файле нет метаданных темпа';
+}
+
+// Вычисляет точку за четыре четвертные доли до маркера, учитывая Tempo-секции.
+function timeBeforeOneBar(targetTime) {
+  let cursor = targetTime;
+  let beatsLeft = 4;
+  let section = -1;
+  for (let i = 0; i < tempoMap.length; i++) {
+    if (tempoMap[i].time < cursor - 0.0005) section = i;
+    else break;
+  }
+  if (section < 0) section = 0;
+
+  while (beatsLeft > 0 && section >= 0) {
+    const tempo = tempoMap[section];
+    const sectionStart = tempo.time;
+    const availableBeats = Math.max(0, cursor - sectionStart) * tempo.bpm / 60;
+    if (availableBeats >= beatsLeft) return cursor - beatsLeft * 60 / tempo.bpm;
+    beatsLeft -= availableBeats;
+    cursor = sectionStart;
+    section--;
+  }
+
+  // Отрицательная позиция означает метрономный отсчёт до начала аудиофайла.
+  return cursor - beatsLeft * 60 / tempoMap[0].bpm;
+}
+
+// Возвращает положение на доле и уникальный номер бита с учётом смен темпа.
+// Каждый Tempo-маркер служит точкой начала новой темповой секции.
+function metronomeBeatAt(time) {
+  let section = -1;
+  for (let i = 0; i < tempoMap.length; i++) {
+    if (tempoMap[i].time <= time + 0.0005) section = i;
+    else break;
+  }
+  if (section < 0 && tempoMap.length) section = 0;
+  if (section < 0) return null;
+  const tempo = tempoMap[section];
+  const beatFloat = (time - tempo.time) * tempo.bpm / 60;
+  const beat = Math.floor(beatFloat + 0.0005);
+  return {
+    key: `${section}:${beat}`,
+    phase: beatFloat - beat,
+    bpm: tempo.bpm,
+  };
+}
+
+function playMetronomeClick(atTime) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(1050, atTime);
+  gain.gain.setValueAtTime(0.0001, atTime);
+  const linearGain = Math.pow(10, metronomeVolumeDbfs / 20);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, linearGain), atTime + 0.002);
+  gain.gain.exponentialRampToValueAtTime(0.0001, atTime + 0.028);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(atTime);
+  osc.stop(atTime + 0.03);
+}
+
+function scheduleRepeatedPreCountGate() {
+  if (!playing || !source || !source.loop || !audioGateNode || !hasRepeatedPreCountLoop()) return;
+  const loop = getLoopRange();
+  if (!loop) return;
+  const cycleStart = getLoopPlaybackStart(loop);
+  const cycleLength = loop.end - cycleStart;
+  if (!(cycleLength > 0)) return;
+
+  const now = audioCtx.currentTime;
+  const elapsed = now - startedAt;
+  const currentCycle = Math.max(0, Math.floor((elapsed - cycleStart) / cycleLength));
+  const lastCycle = currentCycle + 2;
+  for (let cycle = gateScheduledCycle + 1; cycle <= lastCycle; cycle++) {
+    const cycleAt = startedAt + cycleStart + cycle * cycleLength;
+    const audibleAt = startedAt + loop.start + cycle * cycleLength;
+    const endAt = startedAt + loop.end + cycle * cycleLength;
+    if (cycleAt >= now) audioGateNode.gain.setValueAtTime(0, cycleAt);
+    if (audibleAt >= now) {
+      audioGateNode.gain.setValueAtTime(0, audibleAt);
+      audioGateNode.gain.linearRampToValueAtTime(playbackNormalizationGain, audibleAt + 0.003);
+    }
+    if (endAt >= now) audioGateNode.gain.setValueAtTime(0, endAt);
+    gateScheduledCycle = cycle;
+  }
+}
+
+function stopMetronomeTimer() {
+  if (metronomeTimer !== null) clearInterval(metronomeTimer);
+  metronomeTimer = null;
+  lastMetronomeBeat = null;
+  lastMetronomeTime = null;
+}
+
+function startMetronomeTimer() {
+  stopMetronomeTimer();
+  if (!playing || !tempoMap.length) return;
+  const initialTime = currentPlaybackTime();
+  if (hasRepeatedPreCountLoop()) {
+    const cycleStart = getLoopPlaybackStart();
+    preCountActive = initialTime >= cycleStart - 0.005 && initialTime < preCountTargetTime - 0.005;
+  } else {
+    preCountActive = preCountEnabled && preCountTargetTime !== null && initialTime < preCountTargetTime - 0.005;
+  }
+  if (!metronomeEnabled && !preCountActive && !hasRepeatedPreCountLoop()) return;
+  const initialBeat = metronomeBeatAt(initialTime);
+  lastMetronomeBeat = initialBeat ? initialBeat.key : null;
+  lastMetronomeTime = initialTime;
+  // Если стартуем ровно на доле, метроном отмечает её сразу.
+  if (initialBeat && initialBeat.phase < 0.035) playMetronomeClick(audioCtx.currentTime + 0.005);
+  metronomeTimer = setInterval(() => {
+    if (!playing || !source || (!metronomeEnabled && !preCountActive && !hasRepeatedPreCountLoop())) return stopMetronomeTimer();
+    const time = currentPlaybackTime();
+    if (lastMetronomeTime !== null && time + 0.01 < lastMetronomeTime) {
+      // Источник перешёл через границу цикла; начало следующего круга — новая фаза.
+      lastMetronomeBeat = null;
+      if (hasRepeatedPreCountLoop()) preCountActive = true;
+    }
+    if (hasRepeatedPreCountLoop() && lastMetronomeTime !== null &&
+        lastMetronomeTime < getLoopPlaybackStart() && time >= getLoopPlaybackStart()) {
+      preCountActive = true;
+    }
+    if (preCountActive && time + 0.01 >= preCountTargetTime) {
+      preCountActive = false;
+      if (!metronomeEnabled && !hasRepeatedPreCountLoop()) return stopMetronomeTimer();
+    }
+    const beat = metronomeBeatAt(time);
+    if (beat && beat.key !== lastMetronomeBeat) {
+      playMetronomeClick(audioCtx.currentTime + 0.005);
+      lastMetronomeBeat = beat.key;
+    }
+    lastMetronomeTime = time;
+  }, 12);
+}
+
+// from — позиция, с которой должен стартовать источник.
+// Источник НИКОГДА не ограничивается концом отрезка: ни длительностью
+// start(…, duration), ни stop() по расписанию (единственный источник правды —
+// сам AudioBufferSourceNode). Зацикливание делает его собственный цикл
+// (loop/loopStart/loopEnd): его не нужно пересоздавать каждый круг, поэтому
+// нет ни провалов звука, ни «хвостов» прежних источников.
+function startSource(from) {
+  const loopRange = loopEndGuard ? getLoopRange() : null;
+  const repeatedPreCount = !!loopRange && hasRepeatedPreCountLoop();
+  const bypassLoopStart = startFromFileBeginning && from <= 0.001;
+  startFromFileBeginning = false;
+  const countingIntoTarget = !bypassLoopStart && preCountEnabled && preCountTargetTime !== null && from < preCountTargetTime - 0.005;
+  const src = audioCtx.createBufferSource();
+  const audioGain = audioCtx.createGain();
+  src.buffer = buffer;
+  src.connect(audioGain);
+  audioGain.connect(audioCtx.destination);
+  src.onended = () => {
+    // событие onended приходит асинхронно и может «догнать» нас уже после
+    // того, как этот источник был заменён новым (seek по маркеру, переход
+    // к обычному воспроизведению). Реагируем только если это текущий источник.
+    if (source !== src) return;
+    if (!playing) return;
+
+    playing = false;
+    stopMetronomeTimer();
+    offset = 0;
+    selectedMarkerIdx = -1;
+    activeMarkerIdx = -1;
+    source = null;
+    audioGateNode = null;
+    gateScheduledCycle = -1;
+    playBtn.textContent = '▶︎';
+    cancelAnimationFrame(rafId);
+    applyMarkerHighlight();
+  };
+  source = src;
+  const playbackStart = loopRange ? getLoopPlaybackStart(loopRange) : 0;
+  const startAt = loopRange && !countingIntoTarget && !bypassLoopStart
+    ? (from < playbackStart || from >= loopRange.end ? playbackStart : from)
+    : Math.min(from, buffer.duration);
+  const delayedCountIn = countingIntoTarget && startAt < 0;
+  const audioOffset = delayedCountIn ? 0 : Math.max(0, startAt);
+  const delay = delayedCountIn ? -startAt : 0;
+  offset = startAt;
+  startedAt = audioCtx.currentTime - startAt;
+  audioGateNode = audioGain;
+  gateScheduledCycle = -1;
+  if (repeatedPreCount) {
+    const cycleStart = getLoopPlaybackStart(loopRange);
+    const cycleLength = loopRange.end - cycleStart;
+    const phaseTime = startAt < cycleStart
+      ? startAt
+      : cycleStart + ((startAt - cycleStart) % cycleLength);
+    const initiallyMuted = !bypassLoopStart && phaseTime < loopRange.start;
+    audioGain.gain.setValueAtTime(initiallyMuted ? 0 : playbackNormalizationGain, audioCtx.currentTime);
+    gateScheduledCycle = Math.max(0, Math.floor((startAt - cycleStart) / cycleLength)) - 1;
+  } else if (countingIntoTarget) {
+    // Аудио буфер идёт с начала pre-count для точной синхронизации, но
+    // остаётся заглушённым до маркера; затем короткий fade-in убирает щелчок.
+    const targetAudioTime = startedAt + preCountTargetTime;
+    audioGain.gain.setValueAtTime(0, audioCtx.currentTime);
+    audioGain.gain.setValueAtTime(0, targetAudioTime);
+    audioGain.gain.linearRampToValueAtTime(playbackNormalizationGain, targetAudioTime + 0.003);
+  } else {
+    audioGain.gain.setValueAtTime(playbackNormalizationGain, audioCtx.currentTime);
+  }
+  if (loopRange) {
+    // зацикливание средствами самого источника: на конце отрезка он сам
+    // продолжает с его начала — без событий, пересозданий и провалов звука
+    src.loop = true;
+    src.loopStart = repeatedPreCount ? getLoopPlaybackStart(loopRange) : loopRange.start;
+    src.loopEnd = Math.min(loopRange.end, buffer.duration);
+  }
+  src.start(audioCtx.currentTime + delay, audioOffset);
+  playing = true;
+  if (repeatedPreCount) scheduleRepeatedPreCountGate();
+  playBtn.textContent = '⏸';
+  startMetronomeTimer();
+  updateTime();
+}
+
+async function play() {
+  if (!buffer || playing || startingPlayback) return;
+
+  // останавливаем предыдущий цикл отрисовки, чтобы не осталось «мёртвых» RAF-петель
+  cancelAnimationFrame(rafId);
+  // после отключения цикла на паузе текущего источника нет — ▶ просто
+  // запускает воспроизведение с сохранённой позиции
+  startingPlayback = true;
+  try {
+    configureAudioSession();
+    // На iOS Safari источник запускаем синхронно в обработчике нажатия:
+    // ожидание resume() до start() может потерять пользовательскую активацию.
+    const resumed = audioCtx.state === 'running'
+      ? Promise.resolve()
+      : audioCtx.resume();
+    startSource(offset);
+    await resumed;
+    if (audioCtx.state !== 'running') {
+      pause();
+      info.textContent = 'Браузер не запустил аудио. Нажмите Play ещё раз и проверьте, что устройство не в беззвучном режиме.';
+      return;
+    }
+  } catch (err) {
+    if (playing) pause();
+    info.textContent = `Не удалось запустить аудио: ${err.message}`;
+  } finally {
+    startingPlayback = false;
+  }
+}
+
+function pause() {
+  if (!playing) return;
+
+  // позицию считаем ДО смены флагов и остановки источника
+  const current = currentPlaybackTime();
+  const stillInCountIn = preCountActive && preCountTargetTime !== null && current < preCountTargetTime;
+  offset = stillInCountIn ? current : clampToLoop(current);
+
+  // снимаем onended до stop(): остановка источника порождает асинхронное
+  // событие, которое иначе сбросило бы состояние уже нового воспроизведения.
+  // Состояние (playing) меняем ДО stop(): обработчик onended проверяет playing
+  // и при вызове в этот момент не должен попасть в ветку перезапуска петли
+  const old = source;
+  source = null;
+  playing = false;
+  stopMetronomeTimer();
+
+  if (old) {
+    old.onended = null;
+    try { old.stop(); } catch {}
+  }
+  audioGateNode = null;
+  gateScheduledCycle = -1;
+
+  playBtn.textContent = '▶︎';
+  cancelAnimationFrame(rafId);
+  updateWaveDisplay(offset);
+}
+
+function seekTo(t, allowBeforeLoop = false) {
+  if (!buffer) return;
+  const wasPlaying = playing;
+  if (playing) pause();
+  t = allowBeforeLoop
+    ? Math.min(t, buffer.duration)
+    : clampToLoop(t);
+  // ручной выбор маркера сбрасывается: подсветку снова определяет текущее время
+  selectedMarkerIdx = -1;
+  activeMarkerIdx = -1;
+  offset = t;
+  timeEl.textContent = fmtTime(t);
+  updateWaveDisplay(t);
+  // если при включении петли играло воспроизведение — продолжаем с начала отрезка
+  // сразу, не дожидаясь следующего кадра отрисовки
+  if (wasPlaying) play();
+}
+
+// На узком экране перетаскивание таймлайна прокручивает форму волны
+// относительно неподвижного плейхэда. Обычные короткие нажатия по маркерам
+// остаются кликами.
+let waveDrag = null;
+let suppressWaveClick = false;
+let markerLongPress = null;
+timeline.addEventListener('pointerdown', e => {
+  const mobile = window.matchMedia('(max-width: 680px)').matches;
+  if (!buffer || e.button !== 0 || (e.pointerType === 'mouse' ? mobile : e.pointerType === 'touch' ? !mobile : false)) return;
+  waveDrag = {
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startTime: getWaveDisplayTime(),
+    moved: false,
+    wasPlaying: playing
+  };
+  timeline.setPointerCapture(e.pointerId);
+});
+timeline.addEventListener('pointerdown', e => {
+  const label = e.target.closest('.marker-label');
+  if (!label || e.button !== 0) return;
+  if (markerLongPress) clearTimeout(markerLongPress.timer);
+  const hold = {
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    idx: Number(label.dataset.idx),
+    fired: false,
+    timer: null
+  };
+  hold.timer = setTimeout(() => {
+    if (markerLongPress !== hold) return;
+    hold.fired = true;
+    // Удержание работает как установка чекбокса: первый маркер начинает
+    // цикл, последующие добавляются только если сохраняют непрерывный диапазон.
+    if (!markers[hold.idx]?.loop) toggleLoop(hold.idx, true, { preservePlaybackPosition: true });
+  }, 500);
+  markerLongPress = hold;
+});
+timeline.addEventListener('pointermove', e => {
+  if (markerLongPress && e.pointerId === markerLongPress.pointerId &&
+      Math.hypot(e.clientX - markerLongPress.startX, e.clientY - markerLongPress.startY) > 5) {
+    clearTimeout(markerLongPress.timer);
+    markerLongPress = null;
+  }
+  if (!waveDrag || e.pointerId !== waveDrag.pointerId) return;
+  const dx = e.clientX - waveDrag.startX;
+  if (!waveDrag.moved && Math.abs(dx) < 5) return;
+  if (!waveDrag.moved && playing) pause();
+  waveDrag.moved = true;
+  timeline.classList.add('dragging');
+  const secondsPerPixel = getWaveWindowSeconds() / Math.max(1, timeline.clientWidth);
+  seekTo(waveDrag.startTime - dx * secondsPerPixel);
+});
+function finishWaveDrag(e) {
+  if (!waveDrag || e.pointerId !== waveDrag.pointerId) return;
+  const { moved, wasPlaying } = waveDrag;
+  waveDrag = null;
+  timeline.classList.remove('dragging');
+  if (moved) {
+    suppressWaveClick = true;
+    setTimeout(() => { suppressWaveClick = false; }, 0);
+    if (wasPlaying) play();
+  }
+}
+timeline.addEventListener('pointerup', finishWaveDrag);
+timeline.addEventListener('pointercancel', finishWaveDrag);
+function finishMarkerLongPress(e) {
+  if (!markerLongPress || e.pointerId !== markerLongPress.pointerId) return;
+  const { fired, timer } = markerLongPress;
+  clearTimeout(timer);
+  markerLongPress = null;
+  if (fired) {
+    suppressWaveClick = true;
+    setTimeout(() => { suppressWaveClick = false; }, 0);
+  }
+}
+timeline.addEventListener('pointerup', finishMarkerLongPress);
+timeline.addEventListener('pointercancel', finishMarkerLongPress);
+let waveformWheelTimer = null;
+let waveformWheelWasPlaying = false;
+timeline.addEventListener('wheel', e => {
+  if (!buffer || window.matchMedia('(max-width: 680px)').matches) return;
+  e.preventDefault();
+  if (waveformWheelTimer === null) {
+    waveformWheelWasPlaying = playing;
+    if (playing) pause();
+  } else {
+    clearTimeout(waveformWheelTimer);
+  }
+  let delta = e.deltaY;
+  if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) delta *= 16;
+  else if (e.deltaMode === WheelEvent.DOM_DELTA_PAGE) delta *= timeline.clientHeight;
+  const secondsPerPixel = getWaveWindowSeconds() / Math.max(1, timeline.clientWidth);
+  seekTo(getWaveDisplayTime() + delta * secondsPerPixel);
+  waveformWheelTimer = setTimeout(() => {
+    const resume = waveformWheelWasPlaying;
+    waveformWheelTimer = null;
+    waveformWheelWasPlaying = false;
+    if (resume) play();
+  }, 140);
+}, { passive: false });
+timeline.addEventListener('click', e => {
+  if (!suppressWaveClick) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+timeline.addEventListener('click', e => {
+  if (!buffer || e.target.closest('.marker-label')) return;
+
+  const bounds = timeline.getBoundingClientRect();
+  let labelsBottom = bounds.top;
+  timeline.querySelectorAll('.marker-label').forEach(label => {
+    if (label.getClientRects().length) {
+      labelsBottom = Math.max(labelsBottom, label.getBoundingClientRect().bottom);
+    }
+  });
+  if (e.clientY <= labelsBottom) return;
+
+  if (playing) pause();
+  else play();
+});
+
+let rafId = null;
+// отрисовка времени и подсветки; само зацикливание делает источник
+// (src.loop), поэтому здесь нет ни ручного перезапуска, ни пересоздания
+function updateTime() {
+  if (!playing || !source) return;
+  scheduleRepeatedPreCountGate();
+  const t = currentPlaybackTime();
+  timeEl.textContent = fmtTime(t);
+  highlightNearestMarker(t);
+  if (usesScrollingWaveform()) updateWaveDisplay(t);
+  rafId = requestAnimationFrame(updateTime);
+}
+
+function highlightNearestMarker(t) {
+  // активный маркер всегда определяется по текущему времени воспроизведения:
+  // ручной выбор не блокирует бегущую подсветку
+  let idx = -1;
+  const first = source && source.loop ? loopFrom : 0;
+  const last = source && source.loop ? loopTo : markers.length - 1;
+  for (let i = last; i >= first; i--) {
+    if (markers[i].time <= t + 0.001) { idx = i; break; }
+  }
+  if (idx < 0 && source && source.loop) idx = loopFrom;
+  if (idx === activeMarkerIdx) return;
+  activeMarkerIdx = idx;
+  applyMarkerHighlight();
+}
+
+// подсветка списка: воспроизводимый сейчас маркер, иначе — выбранный мышью
+// сравнение идёт по dataset.idx (глобальному индексу в markers), а не по позиции
+// в DOM: в режиме «только структура» список содержит часть маркеров
+function applyMarkerHighlight() {
+  const idx = activeMarkerIdx >= 0 ? activeMarkerIdx : selectedMarkerIdx;
+  document.querySelectorAll('#markerList .item').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.idx) === idx);
+  });
+}
+
+// клик по маркеру (в списке или на таймлайне):
+// сразу выделяем его и перематываем воспроизведение на его позицию.
+// При включённом цикле клик по маркеру вне диапазона перевключает цикл:
+// от границы диапазона до этого маркера отмечаются все маркеры подряд
+// (даже если кликнули через несколько маркеров)
+function selectMarker(idx) {
+  if (idx < 0 || idx >= markers.length) return;
+
+  if (loopFrom >= 0 && !isInLoop(idx) && !isLoopExitMarker(idx)) {
+    setLoopSpan(loopFrom, idx);
+    const selectedTime = markers[idx].time;
+    preCountTargetTime = loopFrom >= 0 ? markers[loopFrom].time : selectedTime;
+    const startAt = preCountEnabled
+      ? timeBeforeOneBar(preCountTargetTime)
+      : selectedTime;
+    seekTo(startAt, preCountEnabled);
+    selectedMarkerIdx = idx;
+    activeMarkerIdx = idx;
+    applyMarkerHighlight();
+    return;
+  }
+
+  if (selectedMarkerIdx === idx) {
+    // повторный клик по выбранному маркеру — просто перемотка
+    const selectedTime = markers[idx].time;
+    preCountTargetTime = loopFrom >= 0 ? markers[loopFrom].time : selectedTime;
+    const startAt = preCountEnabled
+      ? timeBeforeOneBar(preCountTargetTime)
+      : selectedTime;
+    seekTo(startAt, preCountEnabled);
+    selectedMarkerIdx = idx;
+    activeMarkerIdx = idx;
+    applyMarkerHighlight();
+    return;
+  }
+
+  const selectedTime = markers[idx].time;
+  preCountTargetTime = loopFrom >= 0 ? markers[loopFrom].time : selectedTime;
+  const startAt = preCountEnabled
+    ? timeBeforeOneBar(preCountTargetTime)
+    : selectedTime;
+  seekTo(startAt, preCountEnabled);
+  selectedMarkerIdx = idx;
+  activeMarkerIdx = idx;
+  applyMarkerHighlight();
+  // seekTo сохраняет состояние: играло → продолжает с точки count-in,
+  // на паузе → встаёт перед выбранным маркером
+}
+
+// ============================================================
+// Управление
+// ============================================================
+// переключатель режима списка: все маркеры / только структурные
+filterBtns.forEach(btn => {
+  btn.onclick = () => {
+    const nextMode = btn.dataset.mode;
+    if (nextMode === filterMode) return;
+
+    // Смена представления сбрасывает выбранный цикл и его чекбоксы.
+    if (loopFrom >= 0) disableLoop();
+
+    filterMode = nextMode;
+    filterBtns.forEach(b => b.classList.toggle('active', b === btn));
+    renderMarkerList();
+  };
+});
+
+playBtn.onclick = () => playing ? pause() : play();
+
+goToStartBtn.onclick = e => {
+  e.stopPropagation();
+  if (!buffer) return;
+  const resumePlayback = playing;
+  if (playing) pause();
+  startFromFileBeginning = true;
+  preCountTargetTime = hasRepeatedPreCountLoop() ? markers[loopFrom].time : null;
+  selectedMarkerIdx = -1;
+  activeMarkerIdx = -1;
+  offset = 0;
+  timeEl.textContent = '00:00';
+  updateWaveDisplay(0);
+  applyMarkerHighlight();
+  if (resumePlayback) play();
+};
+
+metronomeBtn.onclick = () => {
+  if (!tempoMap.length) return;
+  metronomeEnabled = !metronomeEnabled;
+  updateMetronomeButton();
+  if (playing && (metronomeEnabled || preCountActive || hasRepeatedPreCountLoop())) startMetronomeTimer();
+  else stopMetronomeTimer();
+};
+
+preCountToggle.onchange = () => {
+  preCountEnabled = preCountToggle.checked;
+  updateMetronomeButton();
+  const selectedTargetIdx = selectedMarkerIdx;
+  if (loopFrom >= 0) preCountTargetTime = markers[loopFrom].time;
+  else if (selectedTargetIdx >= 0) preCountTargetTime = markers[selectedTargetIdx].time;
+  if (preCountTargetTime === null) return;
+
+  const target = preCountTargetTime;
+  const startAt = preCountEnabled ? timeBeforeOneBar(target) : target;
+  seekTo(startAt, preCountEnabled);
+  selectedMarkerIdx = loopFrom >= 0 ? -1 : selectedTargetIdx;
+  activeMarkerIdx = loopFrom >= 0 ? loopFrom : selectedMarkerIdx;
+  applyMarkerHighlight();
+};
+
+preCountAlwaysToggle.onchange = () => {
+  preCountAlwaysEnabled = preCountAlwaysToggle.checked;
+  updateMetronomeButton();
+  if (!preCountEnabled || loopFrom < 0) return;
+
+  preCountTargetTime = markers[loopFrom].time;
+  const startAt = timeBeforeOneBar(preCountTargetTime);
+  seekTo(startAt, true);
+  selectedMarkerIdx = -1;
+  activeMarkerIdx = loopFrom;
+  applyMarkerHighlight();
+};
+
+metroVolume.oninput = () => {
+  metronomeVolumeDbfs = Number(metroVolume.value);
+  const valueText = metronomeVolumeDbfs < 0 ? `−${Math.abs(metronomeVolumeDbfs)}` : '0';
+  metroVolumeValue.textContent = `${valueText} dBFS`;
+};
+
+loopOffBtn.onclick = () => disableLoop();
+
+document.addEventListener('keydown', (e) => {
+  // в поле выбора файла и на кнопках не перехватываем клавиши:
+  // иначе пробел на кнопке одновременно запускал бы воспроизведение и клик
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+
+  if (e.key === ' ') {
+    e.preventDefault();
+    playBtn.onclick();
+  } else if (e.key === 'ArrowRight' && markers.length) {
+    e.preventDefault();
+    const cur = playing ? audioCtx.currentTime - startedAt : offset;
+    const next = markers.find(m => m.time > cur + 0.01);
+    if (next) { selectedMarkerIdx = -1; seekTo(next.time); applyMarkerHighlight(); }
+  } else if (e.key === 'ArrowLeft' && markers.length) {
+    e.preventDefault();
+    const cur = playing ? audioCtx.currentTime - startedAt : offset;
+    const prev = [...markers].reverse().find(m => m.time < cur - 0.01);
+    if (prev) { selectedMarkerIdx = -1; seekTo(prev.time); applyMarkerHighlight(); }
+  }
+});
+
+// resize → перерисовать волну
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (buffer) {
+      drawWaveform(buffer, getWaveDisplayTime());
+      renderMarkers();
+    }
+  }, 150);
+});
+
+restoreLastAudioFile();
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' })
+    .catch(err => console.warn('Не удалось подключить офлайн-режим PWA:', err));
+}
+</script>
+
+</body>
+</html>

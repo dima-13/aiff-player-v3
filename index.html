@@ -18,7 +18,14 @@
     background: #1a1a1a; color: #eee;
     margin: 0; padding: 20px;
   }
-  h1 { font-size: 16px; font-weight: 500; color: #888; margin: 0 0 16px; }
+  #appHeader { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+  h1 { font-size: 16px; font-weight: 500; color: #888; margin: 0; }
+  #audioLowPass {
+    flex: none; min-height: 38px; padding: 8px 14px;
+    background: #333; color: #eee; border: 1px solid #444;
+    border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600;
+  }
+  #audioLowPass:hover { background: #444; }
   #fileWrap { margin-bottom: 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   #file { font-size: 0; }
   #file::file-selector-button { font: 14px system-ui, sans-serif; }
@@ -56,7 +63,7 @@
     background: transparent; margin: 0;
     border-radius: inherit; overflow: visible; z-index: 1;
   }
-  #wavePanel.loaded #playhead { display: block; position: absolute; z-index: 2; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-1px); background: #f39c12; box-shadow: 0 0 8px rgba(243, 156, 18, .55); pointer-events: none; }
+  #wavePanel.loaded #playhead { display: block; position: absolute; z-index: 2; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-1px); background: #4ec9b0; box-shadow: 0 0 8px rgba(78, 201, 176, .1); pointer-events: none; }
   #goToStart {
     position: absolute; z-index: 4; left: 8px; bottom: 8px;
     width: 38px; height: 38px; padding: 0;
@@ -123,6 +130,7 @@
   #preCount { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
   #preCountAlwaysOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; }
   #preCountAlways { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
+  #audioLowPass.active { border-color: #4ec9b0; color: #4ec9b0; }
   #time { font-variant-numeric: tabular-nums; color: #4ec9b0; }
   #dur  { font-variant-numeric: tabular-nums; color: #888; }
 
@@ -153,12 +161,21 @@
     border: 1px solid #333; border-radius: 4px;
   }
   #markerList .item {
+    position: relative; isolation: isolate;
     padding: 8px 12px; cursor: pointer;
     border-bottom: 1px solid #2a2a2a;
     display: flex; justify-content: space-between; align-items: center;
     gap: 8px;
     font-size: 13px;
   }
+  #markerList .item::before {
+    content: ''; position: absolute; z-index: 0; inset: 0 auto 0 0;
+    width: var(--play-progress, 0%);
+    background: rgba(78, 201, 176, .13);
+    pointer-events: none;
+  }
+  #markerList .item.active::before { background: rgba(243, 156, 18, .14); }
+  #markerList .item > * { position: relative; z-index: 1; }
   #markerList .item:hover { background: #2a2a2a; }
   #markerList .item.active { background: #3a2a0a; color: #f39c12; }
   /* отмеченные маркеры цикла (они всегда идут подряд) */
@@ -197,7 +214,9 @@
         max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
       overflow-x: hidden;
     }
-    h1 { font-size: 21px; line-height: 1.25; font-weight: 650; color: #f5f5f7; margin-bottom: 18px; }
+    #appHeader { align-items: center; margin-bottom: 18px; }
+    h1 { font-size: 21px; line-height: 1.25; font-weight: 650; color: #f5f5f7; }
+    #audioLowPass { min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: 13px; }
     #fileWrap { margin-bottom: 12px; }
     #file { display: block; width: 100%; min-height: 48px; padding: 7px; color: #eee; font: 0 system-ui, sans-serif; background: #222; border: 1px solid #444; border-radius: 12px; }
     #file::file-selector-button { min-height: 34px; margin-right: 10px; padding: 0 12px; color: #eee; font: 15px system-ui, sans-serif; background: #3a3a3c; border: 0; border-radius: 8px; }
@@ -227,7 +246,7 @@
     #timeline .marker:hover { background: transparent; box-shadow: none; }
 
     #controls { display: grid; gap: 12px; margin-top: 14px; padding: 14px; background: #222; border: 1px solid #333; border-radius: 16px; }
-    body.no-tempo #controls { display: none; }
+    body.no-tempo #controls { display: grid; }
     #transport { display: none; }
     #play { flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 16px; background: #4ec9b0; color: #111; font-size: 24px; font-weight: 700; -webkit-tap-highlight-color: transparent; }
     #play:hover { background: #68dac3; }
@@ -242,6 +261,7 @@
     #preCount { width: 22px; height: 22px; }
     #preCountAlwaysOption { grid-column: 1 / -1; grid-row: 5; min-height: 44px; font-size: 14px; }
     #preCountAlways { width: 22px; height: 22px; }
+    #metronomeLowPass { grid-column: 1 / -1; min-height: 44px; border-radius: 12px; font-size: 14px; }
 
     #markerFilter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
     #markerFilter .lbl { grid-column: 1 / -1; margin: 0 0 2px; color: #f5f5f7; font-size: 16px; font-weight: 600; }
@@ -265,7 +285,10 @@
 </head>
 <body>
 
-<h1>САЛЮТ band плеер</h1>
+<header id="appHeader">
+  <h1>САЛЮТ band плеер</h1>
+  <button id="audioLowPass" type="button" aria-pressed="false" title="Low-pass аудиофайла: 1,5 kHz, 6 dB/октава">ТОЛЯ: выкл.</button>
+</header>
 
 <div id="fileWrap">
   <input type="file" id="file" accept=".aiff,.aif,.aifc,.mp3,audio/mpeg">
@@ -336,6 +359,7 @@ const metroVolume = document.getElementById('metroVolume');
 const metroVolumeValue = document.getElementById('metroVolumeValue');
 const preCountToggle = document.getElementById('preCount');
 const preCountAlwaysToggle = document.getElementById('preCountAlways');
+const audioLowPassBtn = document.getElementById('audioLowPass');
 const loopOffBtn= document.getElementById('loopOff');
 
 function setLoadingProgress(message, percent) {
@@ -454,11 +478,15 @@ let sampleRate = 44100;
 let waveformPeaks = null;
 let audioLoadRequestId = 0;
 let audioGateNode = null;
+let playbackDryGainNode = null;
+let playbackWetGainNode = null;
 let gateScheduledCycle = -1;
 const WAVE_PEAKS_PER_SECOND = 120;
 const MOBILE_WAVE_SECONDS = 16;
 let activeMarkerIdx = -1;     // маркер, определённый по текущей позиции воспроизведения
 let selectedMarkerIdx = -1;   // маркер, выбранный кликом (в т.ч. на паузе)
+let markerProgressElement = null;
+let markerProgressIdx = -1;
 // Цикл — отметки маркеров (m.loop); отмечать можно только подряд идущие.
 // loopFrom/loopTo — первый и последний отмеченный маркер (производные от
 // отметок, пересчитываются в syncLoopState). -1 — цикл выключен.
@@ -468,6 +496,7 @@ let loopEndGuard = false;     // true — источник ограничен к
 let filterMode = 'parts';     // режим отображения списка: 'all' | 'parts' (по умолчанию — только структура)
 let tempoMap = [];            // [{time, bpm}] из служебных Tempo-маркеров AIFF
 let metronomeEnabled = false;
+let playbackLowPassEnabled = false;
 let preCountEnabled = false;
 let preCountAlwaysEnabled = false;
 let preCountTargetTime = null;
@@ -720,6 +749,8 @@ fileInput.addEventListener('change', e => {
 });
 
 async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audioLoadRequestId) {
+  // Настройка фильтра не переносится между файлами и сессиями.
+  setPlaybackLowPassEnabled(false);
   let pendingAudioContext = null;
   try {
     const reportProgress = (message, percent) => {
@@ -806,6 +837,8 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
     }
     stopMetronomeTimer();
     audioGateNode = null;
+    playbackDryGainNode = null;
+    playbackWetGainNode = null;
     gateScheduledCycle = -1;
     if (pendingAudioContext) {
       const previousAudioContext = audioCtx;
@@ -1714,6 +1747,40 @@ function metronomeBeatAt(time) {
   };
 }
 
+function createPlaybackLowPassNode() {
+  const pole = Math.exp(-2 * Math.PI * 1500 / audioCtx.sampleRate);
+  if (typeof audioCtx.createIIRFilter === 'function') {
+    // Однополюсный IIR: low-pass с частотой 1,5 kHz и спадом 6 dB/октаву.
+    try {
+      return audioCtx.createIIRFilter([1 - pole], [1, -pole]);
+    } catch (error) {
+      console.warn('IIR-фильтр недоступен, включается резервная реализация:', error);
+    }
+  }
+  // Резерв для браузеров без IIRFilterNode. Тот же однополюсный фильтр,
+  // реализованный по отсчётам; используется только как запасной вариант.
+  if (typeof audioCtx.createScriptProcessor === 'function') {
+    const channelCount = Math.max(1, Math.min(32, buffer.numberOfChannels));
+    const processor = audioCtx.createScriptProcessor(1024, channelCount, channelCount);
+    const previous = new Float32Array(channelCount);
+    const inputScale = 1 - pole;
+    processor.onaudioprocess = event => {
+      for (let channel = 0; channel < channelCount; channel++) {
+        const input = event.inputBuffer.getChannelData(channel);
+        const output = event.outputBuffer.getChannelData(channel);
+        let last = previous[channel];
+        for (let i = 0; i < input.length; i++) {
+          last = inputScale * input[i] + pole * last;
+          output[i] = last;
+        }
+        previous[channel] = last;
+      }
+    };
+    return processor;
+  }
+  return null;
+}
+
 function playMetronomeClick(atTime) {
   if (!audioCtx) return;
   const osc = audioCtx.createOscillator();
@@ -1818,9 +1885,24 @@ function startSource(from) {
   const countingIntoTarget = !bypassLoopStart && preCountEnabled && preCountTargetTime !== null && from < preCountTargetTime - 0.005;
   const src = audioCtx.createBufferSource();
   const audioGain = audioCtx.createGain();
+  const dryGain = audioCtx.createGain();
   src.buffer = buffer;
   src.connect(audioGain);
-  audioGain.connect(audioCtx.destination);
+  audioGain.connect(dryGain);
+  dryGain.connect(audioCtx.destination);
+  let wetGain = null;
+  const lowPass = createPlaybackLowPassNode();
+  if (lowPass) {
+    wetGain = audioCtx.createGain();
+    audioGain.connect(lowPass);
+    lowPass.connect(wetGain);
+    wetGain.connect(audioCtx.destination);
+  }
+  const initialWet = playbackLowPassEnabled && wetGain ? 1 : 0;
+  dryGain.gain.value = 1 - initialWet;
+  if (wetGain) wetGain.gain.value = initialWet;
+  playbackDryGainNode = dryGain;
+  playbackWetGainNode = wetGain;
   src.onended = () => {
     // событие onended приходит асинхронно и может «догнать» нас уже после
     // того, как этот источник был заменён новым (seek по маркеру, переход
@@ -1835,6 +1917,8 @@ function startSource(from) {
     activeMarkerIdx = -1;
     source = null;
     audioGateNode = null;
+    playbackDryGainNode = null;
+    playbackWetGainNode = null;
     gateScheduledCycle = -1;
     playBtn.textContent = '▶︎';
     cancelAnimationFrame(rafId);
@@ -1938,11 +2022,14 @@ function pause() {
     try { old.stop(); } catch {}
   }
   audioGateNode = null;
+  playbackDryGainNode = null;
+  playbackWetGainNode = null;
   gateScheduledCycle = -1;
 
   playBtn.textContent = '▶︎';
   cancelAnimationFrame(rafId);
   updateWaveDisplay(offset);
+  updateMarkerRowProgress(offset);
 }
 
 function seekTo(t, allowBeforeLoop = false) {
@@ -1956,6 +2043,7 @@ function seekTo(t, allowBeforeLoop = false) {
   selectedMarkerIdx = -1;
   activeMarkerIdx = -1;
   offset = t;
+  updateMarkerRowProgress(t);
   timeEl.textContent = fmtTime(t);
   updateWaveDisplay(t);
   // если при включении петли играло воспроизведение — продолжаем с начала отрезка
@@ -2095,6 +2183,7 @@ function updateTime() {
   const t = currentPlaybackTime();
   timeEl.textContent = fmtTime(t);
   highlightNearestMarker(t);
+  updateMarkerRowProgress(t);
   if (usesScrollingWaveform()) updateWaveDisplay(t);
   rafId = requestAnimationFrame(updateTime);
 }
@@ -2122,6 +2211,44 @@ function applyMarkerHighlight() {
   document.querySelectorAll('#markerList .item').forEach(el => {
     el.classList.toggle('active', Number(el.dataset.idx) === idx);
   });
+  updateMarkerRowProgress(playing ? currentPlaybackTime() : offset);
+}
+
+function updateMarkerRowProgress(time) {
+  const idx = playing
+    ? (preCountActive ? -1 : activeMarkerIdx)
+    : (activeMarkerIdx >= 0 ? activeMarkerIdx : selectedMarkerIdx);
+  const row = idx >= 0
+    ? markerList.querySelector(`.item[data-idx="${idx}"]`)
+    : null;
+
+  if (markerProgressElement && (markerProgressIdx !== idx || markerProgressElement !== row)) {
+    markerProgressElement.style.removeProperty('--play-progress');
+  }
+  markerProgressElement = row;
+  markerProgressIdx = row ? idx : -1;
+  if (!row || !markers[idx]) return;
+
+  const start = markers[idx].time;
+  let end = idx + 1 < markers.length ? markers[idx + 1].time : buffer?.duration || start;
+  if (end <= start + 0.001) {
+    end = buffer?.duration || start;
+    for (let i = idx + 1; i < markers.length; i++) {
+      if (markers[i].time > start + 0.001) {
+        end = markers[i].time;
+        break;
+      }
+    }
+  }
+  if (source?.loop && loopEndGuard && idx === loopTo) {
+    const loop = getLoopRange();
+    if (loop && loop.end > start) end = loop.end;
+  }
+
+  const progress = end > start
+    ? Math.max(0, Math.min(1, (time - start) / (end - start)))
+    : 0;
+  row.style.setProperty('--play-progress', `${progress * 100}%`);
 }
 
 // клик по маркеру (в списке или на таймлайне):
@@ -2216,6 +2343,37 @@ metronomeBtn.onclick = () => {
   if (playing && (metronomeEnabled || preCountActive || hasRepeatedPreCountLoop())) startMetronomeTimer();
   else stopMetronomeTimer();
 };
+
+function setPlaybackLowPassEnabled(enabled) {
+  playbackLowPassEnabled = Boolean(enabled);
+  audioLowPassBtn.classList.toggle('active', playbackLowPassEnabled);
+  audioLowPassBtn.setAttribute('aria-pressed', String(playbackLowPassEnabled));
+  audioLowPassBtn.textContent = `ТОЛЯ: ${playbackLowPassEnabled ? 'вкл.' : 'выкл.'}`;
+  const now = audioCtx?.currentTime;
+  if (now === undefined || !playbackDryGainNode) return;
+  const wetTarget = playbackLowPassEnabled && playbackWetGainNode ? 1 : 0;
+  const dryTarget = 1 - wetTarget;
+  for (const [node, target] of [[playbackDryGainNode, dryTarget], [playbackWetGainNode, wetTarget]]) {
+    if (!node) continue;
+    if (typeof node.gain.cancelAndHoldAtTime === 'function') {
+      node.gain.cancelAndHoldAtTime(now);
+    } else {
+      node.gain.cancelScheduledValues(now);
+      node.gain.setValueAtTime(node.gain.value, now);
+    }
+    node.gain.linearRampToValueAtTime(target, now + 0.008);
+  }
+}
+
+audioLowPassBtn.onclick = () => {
+  setPlaybackLowPassEnabled(!playbackLowPassEnabled);
+};
+
+window.addEventListener('pageshow', event => {
+  // Возврат из BFCache сохраняет JavaScript-состояние страницы, поэтому
+  // отдельно возвращаем настройку в выключенное положение.
+  if (event.persisted) setPlaybackLowPassEnabled(false);
+});
 
 preCountToggle.onchange = () => {
   preCountEnabled = preCountToggle.checked;

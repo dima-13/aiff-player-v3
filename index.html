@@ -2445,12 +2445,12 @@ window.addEventListener('resize', () => {
   }, 150);
 });
 
-restoreLastAudioFile();
-
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js', { scope: './' })
     .catch(err => console.warn('Не удалось подключить офлайн-режим PWA:', err));
 }
+
+restoreLastAudioFile();
 </script>
 
 </body>

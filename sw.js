@@ -1,4 +1,4 @@
-const CACHE_NAME = 'salut-band-player-shell-v2';
+const CACHE_NAME = 'salut-band-player-shell-v3';
 const SHELL_PATHS = [
   './index.html',
   './manifest.webmanifest',
@@ -9,6 +9,7 @@ const SHELL_PATHS = [
 ];
 const SHELL_FILES = SHELL_PATHS.map(path => new URL(path, self.registration.scope).href);
 const INDEX_URL = new URL('./index.html', self.registration.scope).href;
+const START_URL = new URL('./', self.registration.scope).href;
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -18,6 +19,9 @@ self.addEventListener('install', event => {
       // Если какой-либо необязательный файл отсутствует (например, иконка
       // ещё не загружена в репозиторий), Service Worker всё равно установится.
       await cache.add(INDEX_URL);
+      // PWA запускается с корневого адреса, поэтому сохраняем и его точный URL.
+      const indexResponse = await cache.match(INDEX_URL);
+      if (indexResponse) await cache.put(START_URL, indexResponse.clone());
       await Promise.all(SHELL_FILES
         .filter(url => url !== INDEX_URL)
         .map(async url => {
@@ -63,11 +67,11 @@ self.addEventListener('fetch', event => {
         }
         // Если сервер недоступен или вернул ошибку, используем ранее
         // закэшированную оболочку PWA, а не показываем сетевую страницу ошибки.
-        const cached = await cache.match(INDEX_URL);
+        const cached = await cache.match(request) || await cache.match(START_URL) || await cache.match(INDEX_URL);
         if (cached) return cached;
         return response;
       } catch {
-        const cached = await cache.match(INDEX_URL);
+        const cached = await cache.match(request) || await cache.match(START_URL) || await cache.match(INDEX_URL);
         return cached || Response.error();
       }
     })());

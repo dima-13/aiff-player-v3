@@ -127,15 +127,16 @@
   #metronome:disabled { opacity: .4; cursor: default; }
   #metroVolume { width: 130px; accent-color: #4ec9b0; vertical-align: middle; }
   #metroVolumeLabel, #metroVolumeValue { color: #888; font-size: 12px; white-space: nowrap; }
-  #preCountOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; }
+  #preCountOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; flex: 0 0 auto; }
   #preCount { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
   #preCountGroup { display: flex; flex-direction: column; gap: 4px; }
-  #preCountHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: 14px; width: 100%; }
+  #preCountHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; column-gap: 8px; width: 100%; min-height: 44px; }
   #preCountAlwaysOption { display: flex; align-items: center; gap: 6px; margin-left: 22px; padding-left: 10px; border-left: 1px solid #444; color: #aaa; font-size: 12px; white-space: nowrap; }
   #preCountAlwaysOption.disabled { opacity: .4; }
   #preCountAlways { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
-  #metroAccentOption { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #aaa; font-size: 13px; white-space: nowrap; }
+  #metroAccentOption { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #aaa; font-size: 13px; white-space: normal; line-height: 1.1; min-width: 0; flex: 0 1 auto; }
   #metroAccent { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
+  #metroAccentOption input { flex: 0 0 auto; }
   #audioLowPass.active { border-color: #4ec9b0; color: #4ec9b0; }
   #time { font-variant-numeric: tabular-nums; color: #4ec9b0; }
   #dur  { font-variant-numeric: tabular-nums; color: #888; }
@@ -162,6 +163,9 @@
   #filterCount { color: #666; font-size: 12px; }
   #proModeOption { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #aaa; font-size: 13px; white-space: nowrap; cursor: pointer; }
   #proMode { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
+  #markerMetaRow { display: flex; align-items: center; gap: 12px; min-width: 0; margin-left: auto; }
+  #markerMetaRow #proModeOption { margin-left: 0; }
+  #markerMetaRow #filterCount { min-width: 0; }
 
   #markerList {
     margin-top: 8px;
@@ -321,8 +325,8 @@
     #preCount { width: 22px; height: 22px; }
     #preCountAlwaysOption { min-height: 44px; margin-left: 28px; padding-left: 12px; font-size: 13px; }
     #preCountAlways { width: 22px; height: 22px; }
-    #preCountHeader { column-gap: 8px; }
-    #metroAccentOption { min-height: 44px; font-size: 14px; }
+    #preCountHeader { flex-wrap: nowrap; column-gap: 6px; min-height: 44px; }
+    #metroAccentOption { min-height: 44px; max-width: 42%; font-size: 13px; line-height: 1.05; flex: 0 1 42%; }
     #metroAccent { width: 22px; height: 22px; }
     #metronomeLowPass { grid-column: 1 / -1; min-height: 44px; border-radius: 12px; font-size: 14px; }
 
@@ -330,9 +334,10 @@
     #markerFilter .lbl { grid-column: 1 / -1; margin: 0 0 2px; color: #f5f5f7; font-size: 16px; font-weight: 600; }
     #markerFilter .fbtn { min-height: 46px; padding: 8px 10px; border-radius: 12px; font-size: 14px; line-height: 1.2; -webkit-tap-highlight-color: transparent; }
     #markerFilter #loopOff { grid-column: 1 / -1; }
-    #proModeOption { grid-column: 1 / -1; justify-self: end; min-height: 44px; }
+    #markerMetaRow { grid-column: 1 / -1; width: 100%; justify-content: space-between; gap: 8px; }
+    #proModeOption { justify-self: end; min-height: 44px; }
     #proMode { width: 22px; height: 22px; }
-    #filterCount { grid-column: 1 / -1; min-height: 18px; font-size: 12px; line-height: 1.4; }
+    #filterCount { flex: 1 1 auto; min-width: 0; min-height: 44px; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 44px; }
 
     #markerList { max-height: none; margin-top: 8px; border-radius: 14px; overflow-y: visible; }
     #markerList .item { min-height: 56px; padding: 9px 12px; gap: 10px; font-size: 16px; -webkit-tap-highlight-color: transparent; }
@@ -386,7 +391,7 @@
       <div id="preCountHeader">
         <label id="preCountOption" for="preCount" title="Метроном начнёт отсчёт за один такт до маркера; для цикла — до его первого маркера">
           <input id="preCount" type="checkbox" disabled>
-          Pre-Count · 1 такт (4/4)
+          Pre-Count · 1 такт
         </label>
         <label id="metroAccentOption" for="metroAccent" title="Первая доля каждого такта будет звучать громче">
           <input id="metroAccent" type="checkbox" checked>
@@ -406,11 +411,13 @@
   <button type="button" class="fbtn" data-mode="all">Все маркеры</button>
   <button type="button" class="fbtn active" data-mode="parts">Только структура</button>
   <button type="button" class="fbtn" id="loopOff" title="Снять все отметки цикла">✕ Отключить цикл</button>
-  <span id="filterCount"></span>
-  <label id="proModeOption" for="proMode" title="Разбивать длительность на крупную часть и остаток">
-    <input id="proMode" type="checkbox">
-    PRO
-  </label>
+  <div id="markerMetaRow">
+    <span id="filterCount"></span>
+    <label id="proModeOption" for="proMode" title="Разбивать длительность на крупную часть и остаток">
+      <input id="proMode" type="checkbox">
+      PRO
+    </label>
+  </div>
 </div>
 
 <div id="markerList"></div>
@@ -1951,7 +1958,7 @@ function renderMarkerList() {
     const meter = document.createElement('span');
     meter.className = 'marker-meter';
     if (startsOnDownbeat && (markerMeter.numerator !== 4 || markerMeter.denominator !== 4)) {
-      meter.textContent = `размер ${markerMeter.numerator}/${markerMeter.denominator}`;
+      meter.textContent = `${markerMeter.numerator}/${markerMeter.denominator}`;
     }
     t.appendChild(meter);
     const duration = document.createElement('span');

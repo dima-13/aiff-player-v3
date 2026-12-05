@@ -635,6 +635,33 @@ const AUDIO_DB_NAME = 'salut-band-player';
 const AUDIO_DB_STORE = 'files';
 const LAST_AUDIO_KEY = 'last-audio';
 
+function prepareOfflineAudioStorage(fileSize = 0) {
+  const storage = navigator.storage;
+  if (!storage) return;
+
+  // Запрашиваем постоянное хранилище сразу после выбора файла. Браузер
+  // может отказать по своим правилам; тогда аудио всё равно сохраняется
+  // обычным способом, но система может очистить его при нехватке места.
+  const tasks = [];
+  if (typeof storage.persist === 'function') {
+    tasks.push(Promise.resolve().then(() => storage.persist()).catch(error => {
+      console.warn('Не удалось запросить постоянное хранилище:', error);
+      return false;
+    }));
+  }
+  if (typeof storage.estimate === 'function') {
+    tasks.push(Promise.resolve().then(() => storage.estimate()).then(estimate => {
+      if (Number.isFinite(estimate?.quota) && Number.isFinite(estimate?.usage)) {
+        const available = Math.max(0, estimate.quota - estimate.usage);
+        if (fileSize > available) {
+          console.warn('Размер аудио больше предварительной оценки свободного места в браузере.');
+        }
+      }
+    }).catch(error => console.warn('Не удалось оценить место в хранилище браузера:', error)));
+  }
+  Promise.all(tasks).catch(() => {});
+}
+
 function openAudioDatabase() {
   return new Promise((resolve, reject) => {
     if (!('indexedDB' in window)) return reject(new Error('IndexedDB недоступен'));
@@ -1057,6 +1084,7 @@ fileInput.addEventListener('change', e => {
 async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audioLoadRequestId) {
   // Настройка фильтра не переносится между файлами и сессиями.
   setPlaybackLowPassEnabled(false);
+  if (saveForNextVisit) prepareOfflineAudioStorage(file.size || 0);
   let pendingAudioContext = null;
   try {
     const reportProgress = (message, percent) => {
@@ -1224,8 +1252,13 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
         if (requestId !== audioLoadRequestId) return;
         console.warn('Не удалось сохранить аудио для следующего посещения:', storageError);
         const saveNotice = document.createElement('span');
-        saveNotice.textContent = ' • Не удалось сохранить аудио в браузере';
-        saveNotice.title = 'Возможно, в хранилище браузера недостаточно места';
+        const quotaExceeded = storageError?.name === 'QuotaExceededError';
+        saveNotice.textContent = quotaExceeded
+          ? ' • Недостаточно места в браузере: аудио не сохранено'
+          : ' • Не удалось сохранить аудио в браузере';
+        saveNotice.title = quotaExceeded
+          ? 'Освободите место в хранилище браузера и загрузите файл ещё раз'
+          : 'Проверьте доступность хранилища браузера';
         info.appendChild(saveNotice);
       }
     }

@@ -179,6 +179,7 @@
     display: flex; justify-content: space-between; align-items: center;
     gap: 8px;
     font-size: 13px;
+    touch-action: pan-y;
   }
   #markerList .item::before {
     content: ''; position: absolute; z-index: 0; inset: 0 auto 0 0;
@@ -222,10 +223,10 @@
   }
   #markerList .num { color: #666; margin-right: 4px; }
   #markerList .name { flex: 1; }
-  #markerList .t { display: grid; grid-template-columns: 9ch 4ch 5ch; column-gap: 8px; align-items: center; flex: none; color: #4ec9b0; font-variant-numeric: tabular-nums; }
+  #markerList .t { display: grid; grid-template-columns: 9ch 4ch 5ch; column-gap: 10px; align-items: center; flex: none; color: #4ec9b0; font-variant-numeric: tabular-nums; }
   #markerList.pro .t { grid-template-columns: 9ch max-content 5ch; }
-  #markerList .marker-meter { color: #f39c12; font-variant-numeric: tabular-nums; opacity: .5; text-align: left; }
-  #markerList .bar-duration { text-align: center; }
+  #markerList .marker-meter { color: #f39c12; font-variant-numeric: tabular-nums; opacity: .5; text-align: right; }
+  #markerList .bar-duration { text-align: left; }
   #markerList .marker-time { opacity: .5; text-align: right; }
   #filterCount.looping { color: #4ec9b0; }
 
@@ -330,7 +331,12 @@
     #metroAccent { width: 22px; height: 22px; }
     #metronomeLowPass { grid-column: 1 / -1; min-height: 44px; border-radius: 12px; font-size: 14px; }
 
-    #markerFilter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+    #markerFilter {
+      position: -webkit-sticky; position: sticky;
+      top: env(safe-area-inset-top, 0px); z-index: 20;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px;
+      padding: 8px 0; background: #1a1a1a;
+    }
     #markerFilter .lbl { grid-column: 1 / -1; margin: 0 0 2px; color: #f5f5f7; font-size: 16px; font-weight: 600; }
     #markerFilter .fbtn { min-height: 46px; padding: 8px 10px; border-radius: 12px; font-size: 14px; line-height: 1.2; -webkit-tap-highlight-color: transparent; }
     #markerFilter #loopOff { grid-column: 1 / -1; }
@@ -759,6 +765,7 @@ let activeMarkerIdx = -1;     // маркер, определённый по т�
 let selectedMarkerIdx = -1;   // маркер, выбранный кликом (в т.ч. на паузе)
 let markerProgressElement = null;
 let markerProgressIdx = -1;
+let markerRowScrub = null;
 // Цикл — отметки маркеров (m.loop); отмечать можно только подряд идущие.
 // loopFrom/loopTo — первый и последний отмеченный маркер (производные от
 // отметок, пересчитываются в syncLoopState). -1 — цикл выключен.
@@ -1976,6 +1983,11 @@ function renderMarkerList() {
 
     applyLoopRowState(d, i);
     d.onclick = e => {
+      if (Number(d.dataset.scrubSkipClickUntil || 0) > Date.now()) {
+        delete d.dataset.scrubSkipClickUntil;
+        e.preventDefault();
+        return;
+      }
       if (e.target.closest('.loop')) return;
       if (playing) {
         const playingMarkerIdx = preCountActive && selectedMarkerIdx >= 0
@@ -1994,6 +2006,47 @@ function renderMarkerList() {
         play();
       }
     };
+
+    d.addEventListener('pointerdown', e => {
+      if (!buffer || !e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) ||
+          e.target.closest('.loop') || markerProgressIdx !== i || markerProgressElement !== d) return;
+      const interval = markerRowTimeRange(i);
+      if (!interval || interval.end <= interval.start) return;
+      markerRowScrub = {
+        row: d,
+        idx: i,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        interval,
+        wasPlaying: playing,
+        dragging: false,
+        time: playing ? currentPlaybackTime() : offset
+      };
+      try { d.setPointerCapture(e.pointerId); } catch {}
+    });
+    d.addEventListener('pointermove', e => {
+      const scrub = markerRowScrub;
+      if (!scrub || scrub.row !== d || scrub.pointerId !== e.pointerId) return;
+      const dx = e.clientX - scrub.startX;
+      const dy = e.clientY - scrub.startY;
+      if (!scrub.dragging) {
+        if (Math.abs(dx) < 6 || Math.abs(dx) <= Math.abs(dy)) return;
+        scrub.dragging = true;
+        if (scrub.wasPlaying) pause();
+      }
+      if (e.cancelable) e.preventDefault();
+      const bounds = d.getBoundingClientRect();
+      if (!bounds.width) return;
+      const fraction = Math.max(0, Math.min(1, (e.clientX - bounds.left) / bounds.width));
+      scrub.time = scrub.interval.start + fraction * (scrub.interval.end - scrub.interval.start);
+      offset = scrub.time;
+      timeEl.textContent = fmtTime(scrub.time);
+      updateWaveDisplay(scrub.time);
+      updateMarkerRowProgress(scrub.time);
+    });
+    d.addEventListener('pointerup', e => finishMarkerRowScrub(d, e.pointerId, false));
+    d.addEventListener('pointercancel', e => finishMarkerRowScrub(d, e.pointerId, true));
 
     markerList.appendChild(d);
   });
@@ -2764,6 +2817,41 @@ function updateMarkerRowProgress(time) {
     ? Math.max(0, Math.min(1, (time - start) / (end - start)))
     : 0;
   row.style.setProperty('--play-progress', `${progress * 100}%`);
+}
+
+function markerRowTimeRange(idx) {
+  if (!buffer || !markers[idx]) return null;
+  const start = markers[idx].time;
+  let end = idx + 1 < markers.length ? markers[idx + 1].time : buffer.duration;
+  if (end <= start + 0.001) {
+    end = buffer.duration;
+    for (let i = idx + 1; i < markers.length; i++) {
+      if (markers[i].time > start + 0.001) {
+        end = markers[i].time;
+        break;
+      }
+    }
+  }
+  if (source?.loop && loopEndGuard && idx === loopTo) {
+    const loop = getLoopRange();
+    if (loop && loop.end > start) end = loop.end;
+  }
+  return { start, end: Math.min(end, buffer.duration) };
+}
+
+function finishMarkerRowScrub(row, pointerId, cancelled) {
+  const scrub = markerRowScrub;
+  if (!scrub || scrub.row !== row || scrub.pointerId !== pointerId) return;
+  markerRowScrub = null;
+  if (!scrub.dragging) return;
+
+  seekTo(scrub.time);
+  highlightNearestMarker(scrub.time);
+  if (scrub.wasPlaying) play();
+  if (!cancelled) {
+    row.dataset.scrubSkipClickUntil = String(Date.now() + 500);
+    window.setTimeout(() => { delete row.dataset.scrubSkipClickUntil; }, 500);
+  }
 }
 
 // клик по маркеру (в списке или на таймлайне):

@@ -129,7 +129,9 @@
   #metroVolumeLabel, #metroVolumeValue { color: #888; font-size: 12px; white-space: nowrap; }
   #preCountOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; }
   #preCount { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
-  #preCountAlwaysOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; }
+  #preCountGroup { display: flex; flex-direction: column; gap: 4px; }
+  #preCountAlwaysOption { display: flex; align-items: center; gap: 6px; margin-left: 22px; padding-left: 10px; border-left: 1px solid #444; color: #aaa; font-size: 12px; white-space: nowrap; }
+  #preCountAlwaysOption.disabled { opacity: .4; }
   #preCountAlways { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
   #audioLowPass.active { border-color: #4ec9b0; color: #4ec9b0; }
   #time { font-variant-numeric: tabular-nums; color: #4ec9b0; }
@@ -260,9 +262,10 @@
     #metroVolumeLabel { grid-column: 1; grid-row: 2; font-size: 13px; }
     #metroVolumeValue { grid-column: 2; grid-row: 2; font-size: 13px; }
     #metroVolume { grid-column: 1 / -1; grid-row: 3; width: 100%; min-height: 38px; margin: 0; }
-    #preCountOption { grid-column: 1 / -1; grid-row: 4; min-height: 44px; font-size: 14px; }
+    #preCountGroup { grid-column: 1 / -1; grid-row: 4; gap: 0; }
+    #preCountOption { min-height: 44px; font-size: 14px; }
     #preCount { width: 22px; height: 22px; }
-    #preCountAlwaysOption { grid-column: 1 / -1; grid-row: 5; min-height: 44px; font-size: 14px; }
+    #preCountAlwaysOption { min-height: 44px; margin-left: 28px; padding-left: 12px; font-size: 13px; }
     #preCountAlways { width: 22px; height: 22px; }
     #metronomeLowPass { grid-column: 1 / -1; min-height: 44px; border-radius: 12px; font-size: 14px; }
 
@@ -318,14 +321,16 @@
     <label id="metroVolumeLabel" for="metroVolume">Громкость метронома, dBFS</label>
     <input id="metroVolume" type="range" min="-60" max="0" step="1" value="-20" aria-label="Громкость метронома, dBFS" title="Громкость метронома, dBFS">
     <span id="metroVolumeValue">−20 dBFS</span>
-    <label id="preCountOption" for="preCount" title="Метроном начнёт отсчёт за один такт до маркера; для цикла — до его первого маркера">
-      <input id="preCount" type="checkbox" disabled>
-      Отсчёт перед маркером · 1 такт (4/4)
-    </label>
-    <label id="preCountAlwaysOption" for="preCountAlways" title="Повторять отсчёт перед каждой итерацией цикла">
-      <input id="preCountAlways" type="checkbox" disabled>
-      Always · отсчёт перед каждым повтором цикла
-    </label>
+    <div id="preCountGroup">
+      <label id="preCountOption" for="preCount" title="Метроном начнёт отсчёт за один такт до маркера; для цикла — до его первого маркера">
+        <input id="preCount" type="checkbox" disabled>
+        Pre-Count · 1 такт (4/4)
+      </label>
+      <label id="preCountAlwaysOption" class="disabled" for="preCountAlways" title="Повторять отсчёт перед каждой итерацией цикла">
+        <input id="preCountAlways" type="checkbox" disabled>
+        Always · перед каждым повтором цикла
+      </label>
+    </div>
   </div>
 </div>
 
@@ -1693,6 +1698,7 @@ function updateMetronomeButton() {
   metronomeBtn.disabled = tempoMap.length === 0;
   preCountToggle.disabled = tempoMap.length === 0;
   preCountAlwaysToggle.disabled = tempoMap.length === 0 || !preCountEnabled;
+  preCountAlwaysToggle.closest('label').classList.toggle('disabled', preCountAlwaysToggle.disabled);
   if (!tempoMap.length) {
     preCountEnabled = false;
     preCountToggle.checked = false;

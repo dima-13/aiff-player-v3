@@ -26,6 +26,9 @@
     border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 600;
   }
   #audioLowPass:hover { background: #444; }
+  #offlineStatus { margin: -8px 0 12px; color: #888; font-size: 12px; line-height: 1.4; }
+  #offlineStatus.ready { color: #4ec9b0; }
+  #offlineStatus.error { color: #f0a070; }
   #fileWrap { margin-bottom: 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   #file { font-size: 0; }
   #file::file-selector-button { font: 14px system-ui, sans-serif; }
@@ -217,6 +220,7 @@
     #appHeader { align-items: center; margin-bottom: 18px; }
     h1 { font-size: 21px; line-height: 1.25; font-weight: 650; color: #f5f5f7; }
     #audioLowPass { min-height: 44px; padding: 0 12px; border-radius: 12px; font-size: 13px; }
+    #offlineStatus { margin: -12px 0 14px; font-size: 12px; }
     #fileWrap { margin-bottom: 12px; }
     #file { display: block; width: 100%; min-height: 48px; padding: 7px; color: #eee; font: 0 system-ui, sans-serif; background: #222; border: 1px solid #444; border-radius: 12px; }
     #file::file-selector-button { min-height: 34px; margin-right: 10px; padding: 0 12px; color: #eee; font: 15px system-ui, sans-serif; background: #3a3a3c; border: 0; border-radius: 8px; }
@@ -289,6 +293,7 @@
   <h1>САЛЮТ band плеер</h1>
   <button id="audioLowPass" type="button" aria-pressed="false" title="Low-pass аудиофайла: 1,5 kHz, 6 dB/октава">ТОЛЯ: выкл.</button>
 </header>
+<div id="offlineStatus" role="status" aria-live="polite">Проверяю офлайн-доступ…</div>
 
 <div id="fileWrap">
   <input type="file" id="file" accept=".aiff,.aif,.aifc,.mp3,audio/mpeg">
@@ -2445,10 +2450,51 @@ window.addEventListener('resize', () => {
   }, 150);
 });
 
-if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register('./sw.js', { scope: './' })
-    .catch(err => console.warn('Не удалось подключить офлайн-режим PWA:', err));
+async function initializeOfflineStatus() {
+  const status = document.getElementById('offlineStatus');
+  const show = (message, state) => {
+    status.textContent = message;
+    status.classList.toggle('ready', state === 'ready');
+    status.classList.toggle('error', state === 'error');
+  };
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) {
+    show('Офлайн-запуск недоступен на этом адресе.', 'error');
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    const readyRegistration = await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise(resolve => setTimeout(() => resolve(null), 8000)),
+    ]);
+    if (!readyRegistration?.active) {
+      show('Офлайн-копия ещё не подготовлена. Оставьте приложение открытым онлайн.', 'error');
+      return;
+    }
+
+    if (!navigator.serviceWorker.controller) {
+      await Promise.race([
+        new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true })),
+        new Promise(resolve => setTimeout(resolve, 3000)),
+      ]);
+    }
+    const startUrl = new URL('./', registration.scope).href;
+    const appCache = await caches.open('salut-band-player-shell-v4');
+    const startIsCached = Boolean(await appCache.match(startUrl));
+    if (!startIsCached) {
+      show('Офлайн-копия не сохранена. Откройте приложение онлайн ещё раз.', 'error');
+    } else if (!navigator.serviceWorker.controller) {
+      show('Офлайн-копия сохранена. Перезапустите приложение онлайн один раз.', 'error');
+    } else {
+      show('Офлайн-копия готова', 'ready');
+    }
+  } catch (error) {
+    console.warn('Не удалось подготовить офлайн-запуск:', error);
+    show(`Офлайн-запуск не подготовлен: ${error.message}`, 'error');
+  }
 }
+
+initializeOfflineStatus();
 
 restoreLastAudioFile();
 </script>

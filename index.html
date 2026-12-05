@@ -272,7 +272,7 @@
     body {
       padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
         max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-      overflow-x: hidden;
+      overflow-x: clip;
     }
     #appHeader { align-items: center; margin-bottom: 18px; }
     h1 { font-size: 21px; line-height: 1.25; font-weight: 650; color: #f5f5f7; }
@@ -329,7 +329,11 @@
     #metroAccent { width: 22px; height: 22px; }
     #metronomeLowPass { grid-column: 1 / -1; min-height: 44px; border-radius: 12px; font-size: 14px; }
 
-    #markerFilter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+    #markerFilter {
+      position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px;
+      padding: 8px 0; background: #1a1a1a; box-shadow: 0 8px 12px rgba(26, 26, 26, .92);
+    }
     #markerFilter .lbl { grid-column: 1 / -1; margin: 0 0 2px; color: #f5f5f7; font-size: 16px; font-weight: 600; }
     #markerFilter .fbtn { min-height: 46px; padding: 8px 10px; border-radius: 12px; font-size: 14px; line-height: 1.2; -webkit-tap-highlight-color: transparent; }
     #markerFilter #loopOff { grid-column: 1 / -1; }
@@ -355,7 +359,7 @@
   /* iPhone landscape has a wide CSS viewport, so it does not match the
      portrait mobile breakpoint above. Keep its controls inside the viewport. */
   @media (orientation: landscape) and (max-height: 500px) {
-    html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+    html, body { width: 100%; max-width: 100%; overflow-x: clip; }
     body { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
     #appHeader, #fileInfoRow, #wavePanel, #controls, #markerFilter, #markerList, #helpFriend {
       width: 100%; min-width: 0; max-width: 100%;
@@ -376,7 +380,11 @@
     #preCountHeader { min-width: 0; flex-wrap: nowrap; }
     #metroAccentOption { min-width: 0; }
     #metronomeLowPass { grid-column: 1 / -1; min-width: 0; }
-    #markerFilter { gap: 8px; }
+    #markerFilter {
+      position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20;
+      gap: 8px; padding: 8px 0; background: #1a1a1a;
+      box-shadow: 0 8px 12px rgba(26, 26, 26, .92);
+    }
     #markerMetaRow { min-width: 0; }
     #markerList .item { min-width: 0; }
     #markerList .name { min-width: 0; overflow-wrap: anywhere; }

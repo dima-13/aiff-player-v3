@@ -160,6 +160,8 @@
   }
   #loopOff:not(:disabled) { border-color: #4ec9b0; color: #4ec9b0; }
   #filterCount { color: #666; font-size: 12px; }
+  #proModeOption { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #aaa; font-size: 13px; white-space: nowrap; cursor: pointer; }
+  #proMode { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
 
   #markerList {
     margin-top: 8px;
@@ -217,10 +219,49 @@
   #markerList .num { color: #666; margin-right: 4px; }
   #markerList .name { flex: 1; }
   #markerList .t { display: grid; grid-template-columns: 9ch 4ch 5ch; column-gap: 8px; align-items: center; flex: none; color: #4ec9b0; font-variant-numeric: tabular-nums; }
+  #markerList.pro .t { grid-template-columns: 9ch max-content 5ch; }
   #markerList .marker-meter { color: #f39c12; font-variant-numeric: tabular-nums; opacity: .5; text-align: left; }
   #markerList .bar-duration { text-align: center; }
   #markerList .marker-time { opacity: .5; text-align: right; }
   #filterCount.looping { color: #4ec9b0; }
+
+  #helpFriend {
+    display: block; width: 100%; min-height: 52px; margin-top: 12px; padding: 12px 16px;
+    border: 1px solid #444; border-radius: 12px; background: #333; color: #eee;
+    font: 650 15px system-ui, sans-serif; letter-spacing: .04em; cursor: pointer; opacity: .4;
+  }
+  #helpFriend:hover { background: #333; }
+  #helpOverlay {
+    position: fixed; z-index: 1000; inset: 0; display: block;
+    background: rgba(0, 0, 0, .42);
+  }
+  #helpOverlay[hidden] { display: none; }
+  #helpDialogPanel {
+    position: absolute; width: min(360px, calc(100vw - 32px)); padding: 12px;
+    border: 1px solid #48484a; border-radius: 18px; background: rgba(44, 44, 46, .98);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, .4); transform: translateX(-50%);
+  }
+  #helpDialogPanel[data-placement="above"]::after,
+  #helpDialogPanel[data-placement="below"]::before {
+    content: ''; position: absolute; left: 50%; width: 14px; height: 9px;
+    transform: translateX(-50%); background: #2c2c2e;
+  }
+  #helpDialogPanel[data-placement="above"]::after {
+    bottom: -8px; clip-path: polygon(0 0, 100% 0, 50% 100%);
+  }
+  #helpDialogPanel[data-placement="below"]::before {
+    top: -8px; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  #helpActions { display: grid; gap: 10px; }
+  .helpAction {
+    display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 10px 14px;
+    border: 0; border-radius: 12px; background: transparent; color: #f5f5f7;
+    font-size: 16px; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  }
+  .helpAction:hover:not(.disabled) { background: rgba(255, 255, 255, .09); }
+  .helpAction svg { width: 24px; height: 24px; flex: none; color: #4ec9b0; }
+  .helpAction.disabled { opacity: .4; cursor: not-allowed; }
+  #helpCopyStatus { min-height: 18px; padding: 2px 14px 0; color: #aaa; font-size: 12px; }
 
   #transport, #metronomeControls { display: flex; gap: 12px; align-items: center; }
 
@@ -289,6 +330,8 @@
     #markerFilter .lbl { grid-column: 1 / -1; margin: 0 0 2px; color: #f5f5f7; font-size: 16px; font-weight: 600; }
     #markerFilter .fbtn { min-height: 46px; padding: 8px 10px; border-radius: 12px; font-size: 14px; line-height: 1.2; -webkit-tap-highlight-color: transparent; }
     #markerFilter #loopOff { grid-column: 1 / -1; }
+    #proModeOption { grid-column: 1 / -1; justify-self: end; min-height: 44px; }
+    #proMode { width: 22px; height: 22px; }
     #filterCount { grid-column: 1 / -1; min-height: 18px; font-size: 12px; line-height: 1.4; }
 
     #markerList { max-height: none; margin-top: 8px; border-radius: 14px; overflow-y: visible; }
@@ -300,6 +343,8 @@
     #markerList .item:hover { background: transparent; }
     #markerList .item.active { background: #3a2a0a; }
     #markerList .item.loop-locked:hover { background: transparent; }
+    #helpFriend { min-height: 54px; margin-top: 14px; border-radius: 14px; font-size: 15px; }
+    #helpDialogPanel { width: min(360px, calc(100vw - 32px)); }
     button, input { touch-action: manipulation; }
   }
 
@@ -335,8 +380,8 @@
   <div id="metronomeControls">
     <button id="metronome" type="button" disabled title="В файле нет метаданных темпа">Метроном: выкл.</button>
     <label id="metroVolumeLabel" for="metroVolume">Громкость метронома, dBFS</label>
-    <input id="metroVolume" type="range" min="-60" max="0" step="1" value="-20" aria-label="Громкость метронома, dBFS" title="Громкость метронома, dBFS">
-    <span id="metroVolumeValue">−20 dBFS</span>
+    <input id="metroVolume" type="range" min="-60" max="0" step="1" value="-10" aria-label="Громкость метронома, dBFS" title="Громкость метронома, dBFS">
+    <span id="metroVolumeValue">−10 dBFS</span>
     <div id="preCountGroup">
       <div id="preCountHeader">
         <label id="preCountOption" for="preCount" title="Метроном начнёт отсчёт за один такт до маркера; для цикла — до его первого маркера">
@@ -349,7 +394,7 @@
         </label>
       </div>
       <label id="preCountAlwaysOption" class="disabled" for="preCountAlways" title="Повторять отсчёт перед каждой итерацией цикла">
-        <input id="preCountAlways" type="checkbox" disabled>
+        <input id="preCountAlways" type="checkbox" checked disabled>
         Always · перед каждым повтором цикла
       </label>
     </div>
@@ -362,11 +407,47 @@
   <button type="button" class="fbtn active" data-mode="parts">Только структура</button>
   <button type="button" class="fbtn" id="loopOff" title="Снять все отметки цикла">✕ Отключить цикл</button>
   <span id="filterCount"></span>
+  <label id="proModeOption" for="proMode" title="Разбивать длительность на крупную часть и остаток">
+    <input id="proMode" type="checkbox">
+    PRO
+  </label>
 </div>
 
 <div id="markerList"></div>
+<button id="helpFriend" type="button"><span>ПОМОЩЬ ДРУГА</span></button>
+
+<div id="helpOverlay" hidden>
+  <section id="helpDialogPanel" role="dialog" aria-modal="true" aria-label="Связаться с другом" tabindex="-1">
+    <div id="helpActions">
+      <a class="helpAction" id="helpPhoneCall" href="#" aria-label="Позвонить" aria-disabled="true">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3.8 4.8 4.9c-.8.4-1.2 1.3-.9 2.2 1.8 5.7 6.3 10.2 12 12 .9.3 1.8-.1 2.2-.9l1.1-2.2-4.1-2.1-1.5 1.8a14.6 14.6 0 0 1-5.9-5.9l1.8-1.5L7 3.8Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>ПОЗВОНИТЬ</span>
+      </a>
+      <a class="helpAction" id="helpTelegramMessage" href="#" aria-label="Открыть Telegram" aria-disabled="true">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.5 3.7 18.3 20c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L5.7 13.7.8 12.2c-1.1-.3-1.1-1.1.2-1.6L20 3.2c.9-.3 1.7.2 1.5.5Z"/></svg>
+        <span>TELEGRAM</span>
+      </a>
+    </div>
+    <div id="helpCopyStatus" role="status" aria-live="polite"></div>
+  </section>
+</div>
 
 <script>
+// ============================================================
+// НАСТРОЙКИ КОНТАКТОВ ДЛЯ КНОПКИ «ПОМОЩЬ ДРУГА»
+// Заполните значения перед публикацией приложения:
+// phoneCall — номер телефона (например, '+79991234567') или ссылка 'tel:+79991234567'.
+// telegram — ссылка для кнопки TELEGRAM, например 'https://t.me/username'.
+//            Telegram откроет чат/профиль; личный звонок запускается уже оттуда.
+// Если telegram пуст, используются telegramMessage, затем telegramCall из старой настройки.
+// Пустые все значения оставляют соответствующую кнопку неактивной.
+const CONTACT_SETTINGS = {
+  phoneCall: 'tel:+79043389248',
+  telegram: '',
+  telegramCall: 'https://t.me/+79043389248',
+  telegramMessage: 'https://t.me/+79043389248',
+};
+
 // ============================================================
 // DOM
 // ============================================================
@@ -381,6 +462,7 @@ const markerList= document.getElementById('markerList');
 // управляет состоянием цикла и не должна попадать в обработчик фильтра.
 const filterBtns= document.querySelectorAll('#markerFilter [data-mode]');
 const filterCountEl = document.getElementById('filterCount');
+const proModeToggle = document.getElementById('proMode');
 const timeEl    = document.getElementById('time');
 const durEl     = document.getElementById('dur');
 const playBtn   = document.getElementById('play');
@@ -393,6 +475,129 @@ const preCountAlwaysToggle = document.getElementById('preCountAlways');
 const metroAccentToggle = document.getElementById('metroAccent');
 const audioLowPassBtn = document.getElementById('audioLowPass');
 const loopOffBtn= document.getElementById('loopOff');
+const helpFriendBtn = document.getElementById('helpFriend');
+const helpOverlay = document.getElementById('helpOverlay');
+const helpDialogPanel = document.getElementById('helpDialogPanel');
+const telegramHelpLink = document.getElementById('helpTelegramMessage');
+const helpCopyStatus = document.getElementById('helpCopyStatus');
+
+function configureHelpLink(id, value, kind) {
+  const link = document.getElementById(id);
+  let url = String(value || '').trim();
+  if (kind === 'phone' && url && !/^tel:/i.test(url)) url = `tel:${url}`;
+  const valid = kind === 'phone'
+    ? /^tel:\+?[0-9][0-9().\-\s]*$/i.test(url)
+    : /^(https:\/\/(t\.me|telegram\.me)\/|tg:\/\/)/i.test(url);
+
+  if (!valid) {
+    link.href = '#';
+    link.classList.add('disabled');
+    link.setAttribute('aria-disabled', 'true');
+    link.tabIndex = -1;
+    link.addEventListener('click', event => event.preventDefault());
+    return;
+  }
+
+  link.href = url;
+  link.classList.remove('disabled');
+  link.removeAttribute('aria-disabled');
+  link.removeAttribute('tabindex');
+  if (kind === 'telegram') {
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
+}
+
+configureHelpLink('helpPhoneCall', CONTACT_SETTINGS.phoneCall, 'phone');
+configureHelpLink('helpTelegramMessage', CONTACT_SETTINGS.telegram || CONTACT_SETTINGS.telegramMessage || CONTACT_SETTINGS.telegramCall, 'telegram');
+
+let helpCopyStatusTimer = null;
+function showHelpCopyStatus(message) {
+  helpCopyStatus.textContent = message;
+  clearTimeout(helpCopyStatusTimer);
+  if (message) {
+    helpCopyStatusTimer = setTimeout(() => { helpCopyStatus.textContent = ''; }, 2500);
+  }
+}
+
+function copyTextFallback(text) {
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.setAttribute('readonly', '');
+  field.style.position = 'fixed';
+  field.style.left = '-9999px';
+  field.style.top = '0';
+  document.body.appendChild(field);
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch {}
+  field.remove();
+  return copied;
+}
+
+function copyCurrentAudioName() {
+  const fileName = currentAudioFileName || fileInput.files?.[0]?.name || document.querySelector('#info .file-name')?.textContent || '';
+  const nameWithoutExtension = fileName.replace(/\.[^.]+$/, '').trim();
+  if (!nameWithoutExtension) {
+    showHelpCopyStatus('Сначала загрузите аудиофайл');
+    return;
+  }
+
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(nameWithoutExtension).then(
+      () => showHelpCopyStatus('Название скопировано'),
+      () => showHelpCopyStatus(copyTextFallback(nameWithoutExtension)
+        ? 'Название скопировано'
+        : 'Не удалось скопировать название')
+    );
+  } else {
+    showHelpCopyStatus(copyTextFallback(nameWithoutExtension)
+      ? 'Название скопировано'
+      : 'Браузер не разрешил копирование');
+  }
+}
+telegramHelpLink.addEventListener('click', () => {
+  if (!telegramHelpLink.classList.contains('disabled')) copyCurrentAudioName();
+});
+
+function positionHelpPopover() {
+  const anchor = helpFriendBtn.getBoundingClientRect();
+  const panel = helpDialogPanel.getBoundingClientRect();
+  const gap = 10;
+  const edge = 16;
+  let top = anchor.top - panel.height - gap;
+  let placement = 'above';
+  if (top < edge) {
+    top = Math.min(window.innerHeight - panel.height - edge, anchor.bottom + gap);
+    placement = 'below';
+  }
+  const halfWidth = panel.width / 2;
+  const centerX = Math.max(halfWidth + edge, Math.min(window.innerWidth - halfWidth - edge, anchor.left + anchor.width / 2));
+  helpDialogPanel.style.left = `${centerX}px`;
+  helpDialogPanel.style.top = `${Math.max(edge, top)}px`;
+  helpDialogPanel.dataset.placement = placement;
+}
+
+function closeHelpDialog() {
+  helpOverlay.hidden = true;
+  document.body.style.removeProperty('overflow');
+  helpFriendBtn.focus({ preventScroll: true });
+}
+
+helpFriendBtn.onclick = () => {
+  helpOverlay.hidden = false;
+  document.body.style.overflow = 'hidden';
+  positionHelpPopover();
+  const firstAction = helpDialogPanel.querySelector('.helpAction:not(.disabled)');
+  (firstAction || helpDialogPanel).focus({ preventScroll: true });
+};
+helpOverlay.addEventListener('click', event => {
+  if (event.target === helpOverlay) closeHelpDialog();
+});
+window.addEventListener('resize', () => {
+  if (!helpOverlay.hidden) positionHelpPopover();
+});
 
 function setLoadingProgress(message, percent) {
   const value = Math.max(0, Math.min(100, percent));
@@ -499,6 +704,7 @@ document.addEventListener('visibilitychange', () => {
 // ============================================================
 let audioCtx = null;
 let buffer = null;
+let currentAudioFileName = '';
 let source = null;
 let startedAt = 0;     // audioCtx.currentTime в момент play
 let offset = 0;        // позиция (секунды) на паузе
@@ -531,7 +737,7 @@ let timeSignatureMap = [];    // [{time, numerator, denominator}] из мета�
 let metronomeEnabled = false;
 let playbackLowPassEnabled = false;
 let preCountEnabled = false;
-let preCountAlwaysEnabled = false;
+let preCountAlwaysEnabled = true;
 let preCountTargetTime = null;
 let preCountActive = false;
 let metronomeVolumeDbfs = Number(metroVolume.value);
@@ -648,6 +854,31 @@ async function parseAIFF(ab) {
     r.analysisTempoMap = logicMetadata.tempos;
   }
   return r;
+}
+
+function addMissingMeterChangeMarkers(realMarkers, signatureEvents) {
+  if (!signatureEvents.length) return realMarkers;
+  const result = [...realMarkers];
+  let previous = { numerator: 4, denominator: 4 };
+
+  signatureEvents.forEach((signature, index) => {
+    const changed = signature.numerator !== previous.numerator || signature.denominator !== previous.denominator;
+    const isNonFourFour = signature.numerator !== 4 || signature.denominator !== 4;
+    if (changed && isNonFourFour &&
+        !result.some(marker => Math.abs(marker.time - signature.time) <= 0.005)) {
+      result.push({
+        id: `time-signature-${index}`,
+        name: `смена размера: ${signature.numerator}/${signature.denominator}`,
+        timelineLabel: `${signature.numerator}/${signature.denominator}`,
+        time: signature.time,
+        loop: false,
+        synthetic: true,
+      });
+    }
+    previous = signature;
+  });
+
+  return result.sort((a, b) => a.time - b.time);
 }
 
 // Имя маркера: по спецификации AIFF это PASCAL-строка в MacRoman,
@@ -894,6 +1125,7 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
         .map(m => ({ id: m.id, name: m.name || `Marker ${m.id}`, time: m.position / parsedSampleRate, loop: false }))
         .filter(m => !/^(Tempo:|Timestamp:|Marker \d+$)/.test(m.name))
         .sort((a, b) => a.time - b.time);
+      parsedMarkers = addMissingMeterChangeMarkers(parsedMarkers, parsedTimeSignatures);
 
       if (parsed.formType === 'AIFC' && parsed.compression !== 'NONE') {
         throw new Error(`Сжатый AIFC (${parsed.compression || 'неизвестный код'}) не поддерживается`);
@@ -927,6 +1159,7 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
       }
     }
     buffer = decodedBuffer;
+    currentAudioFileName = file.name;
     sampleRate = parsedSampleRate;
     tempoMap = parsedTempoMap;
     timeSignatureMap = parsedTimeSignatures;
@@ -1357,7 +1590,7 @@ function renderMarkers() {
     label.onclick = () => selectMarker(i);
     label.oncontextmenu = e => e.preventDefault();
     label.style.left = left + '%';
-    label.textContent = m.name;
+    label.textContent = m.timelineLabel || m.name;
     timeline.appendChild(label);
   });
   updateMarkerPositions(getWaveDisplayTime());
@@ -1690,7 +1923,9 @@ function renderMarkerList() {
     t.appendChild(meter);
     const duration = document.createElement('span');
     duration.className = 'bar-duration';
-    duration.textContent = durationBars === null ? '' : formatBarDuration(durationBars);
+    duration.textContent = durationBars === null
+      ? ''
+      : proModeToggle.checked ? formatProBarDuration(durationBars) : formatBarDuration(durationBars);
     t.appendChild(duration);
     const time = document.createElement('span');
     time.className = 'marker-time';
@@ -1712,7 +1947,10 @@ function renderMarkerList() {
           selectMarker(i);
         }
       } else {
-        selectMarker(i);
+        const pausedMarkerIdx = activeMarkerIdx >= 0 ? activeMarkerIdx : selectedMarkerIdx;
+        // Повторный клик по текущему маркеру возобновляет с offset после паузы.
+        // Другой маркер по-прежнему выбирает и запускает с его начала.
+        if (i !== pausedMarkerIdx) selectMarker(i);
         play();
       }
     };
@@ -1833,6 +2071,19 @@ function formatBarDuration(value) {
     : value.toFixed(1).replace('.', ',');
 }
 
+function formatProBarDuration(value) {
+  const rounded = Math.round(value);
+  const count = Math.abs(value - rounded) < 0.02 ? rounded : value;
+  if (count < 4) return formatBarDuration(count);
+
+  const unit = count >= 8 ? 8 : 4;
+  const base = Math.floor(count / unit) * unit;
+  const remainder = count - base;
+  return remainder < 0.02
+    ? String(base)
+    : `${base} + ${formatBarDuration(remainder)}`;
+}
+
 // ============================================================
 // Плейбек
 // ============================================================
@@ -1880,8 +2131,6 @@ function updateMetronomeButton() {
   if (!tempoMap.length) {
     preCountEnabled = false;
     preCountToggle.checked = false;
-    preCountAlwaysEnabled = false;
-    preCountAlwaysToggle.checked = false;
   }
   metronomeBtn.classList.toggle('active', metronomeEnabled);
   metronomeBtn.textContent = `Метроном: ${metronomeEnabled ? 'вкл.' : 'выкл.'}`;
@@ -2544,6 +2793,11 @@ filterBtns.forEach(btn => {
   };
 });
 
+proModeToggle.onchange = () => {
+  markerList.classList.toggle('pro', proModeToggle.checked);
+  renderMarkerList();
+};
+
 playBtn.onclick = () => playing ? pause() : play();
 
 goToStartBtn.onclick = e => {
@@ -2643,6 +2897,26 @@ metroAccentToggle.onchange = () => {
 loopOffBtn.onclick = () => disableLoop();
 
 document.addEventListener('keydown', (e) => {
+  if (!helpOverlay.hidden) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeHelpDialog();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusable = [...helpDialogPanel.querySelectorAll('.helpAction:not(.disabled)')];
+      if (!focusable.length) { e.preventDefault(); helpDialogPanel.focus(); return; }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !helpDialogPanel.contains(document.activeElement))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !helpDialogPanel.contains(document.activeElement))) {
+        e.preventDefault(); first.focus();
+      }
+    }
+    return;
+  }
+
   // в поле выбора файла и на кнопках не перехватываем клавиши:
   // иначе пробел на кнопке одновременно запускал бы воспроизведение и клик
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;

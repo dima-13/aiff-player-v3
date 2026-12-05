@@ -123,16 +123,19 @@
     font-size: 14px;
   }
   #controls button:hover { background: #444; }
-  #metronome.active { border-color: #4ec9b0; color: #4ec9b0; }
+  #metronome.active { border-color: #4ec9b0; background: rgba(78, 201, 176, .7); color: #111; }
   #metronome:disabled { opacity: .4; cursor: default; }
   #metroVolume { width: 130px; accent-color: #4ec9b0; vertical-align: middle; }
   #metroVolumeLabel, #metroVolumeValue { color: #888; font-size: 12px; white-space: nowrap; }
   #preCountOption { display: flex; align-items: center; gap: 6px; color: #aaa; font-size: 13px; white-space: nowrap; }
   #preCount { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
   #preCountGroup { display: flex; flex-direction: column; gap: 4px; }
+  #preCountHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; column-gap: 14px; width: 100%; }
   #preCountAlwaysOption { display: flex; align-items: center; gap: 6px; margin-left: 22px; padding-left: 10px; border-left: 1px solid #444; color: #aaa; font-size: 12px; white-space: nowrap; }
   #preCountAlwaysOption.disabled { opacity: .4; }
   #preCountAlways { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
+  #metroAccentOption { display: flex; align-items: center; gap: 6px; margin-left: auto; color: #aaa; font-size: 13px; white-space: nowrap; }
+  #metroAccent { width: 16px; height: 16px; margin: 0; accent-color: #4ec9b0; }
   #audioLowPass.active { border-color: #4ec9b0; color: #4ec9b0; }
   #time { font-variant-numeric: tabular-nums; color: #4ec9b0; }
   #dur  { font-variant-numeric: tabular-nums; color: #888; }
@@ -179,6 +182,13 @@
   }
   #markerList .item.active::before { background: rgba(243, 156, 18, .14); }
   #markerList .item > * { position: relative; z-index: 1; }
+  #markerList .item > .current-bar {
+    position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    min-width: 1.5em; padding: 2px 6px; border-radius: 5px;
+    background: rgba(20, 20, 20, .88); color: #f39c12;
+    font-variant-numeric: tabular-nums; font-weight: 600; text-align: center;
+    pointer-events: none;
+  }
   #markerList .item:hover { background: #2a2a2a; }
   #markerList .item.active { background: #3a2a0a; color: #f39c12; }
   /* отмеченные маркеры цикла (они всегда идут подряд) */
@@ -206,7 +216,10 @@
   }
   #markerList .num { color: #666; margin-right: 4px; }
   #markerList .name { flex: 1; }
-  #markerList .t { color: #4ec9b0; font-variant-numeric: tabular-nums; }
+  #markerList .t { display: grid; grid-template-columns: 9ch 4ch 5ch; column-gap: 8px; align-items: center; flex: none; color: #4ec9b0; font-variant-numeric: tabular-nums; }
+  #markerList .marker-meter { color: #f39c12; font-variant-numeric: tabular-nums; opacity: .5; text-align: left; }
+  #markerList .bar-duration { text-align: center; }
+  #markerList .marker-time { opacity: .5; text-align: right; }
   #filterCount.looping { color: #4ec9b0; }
 
   #transport, #metronomeControls { display: flex; gap: 12px; align-items: center; }
@@ -267,6 +280,9 @@
     #preCount { width: 22px; height: 22px; }
     #preCountAlwaysOption { min-height: 44px; margin-left: 28px; padding-left: 12px; font-size: 13px; }
     #preCountAlways { width: 22px; height: 22px; }
+    #preCountHeader { column-gap: 8px; }
+    #metroAccentOption { min-height: 44px; font-size: 14px; }
+    #metroAccent { width: 22px; height: 22px; }
     #metronomeLowPass { grid-column: 1 / -1; min-height: 44px; border-radius: 12px; font-size: 14px; }
 
     #markerFilter { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
@@ -322,10 +338,16 @@
     <input id="metroVolume" type="range" min="-60" max="0" step="1" value="-20" aria-label="Громкость метронома, dBFS" title="Громкость метронома, dBFS">
     <span id="metroVolumeValue">−20 dBFS</span>
     <div id="preCountGroup">
-      <label id="preCountOption" for="preCount" title="Метроном начнёт отсчёт за один такт до маркера; для цикла — до его первого маркера">
-        <input id="preCount" type="checkbox" disabled>
-        Pre-Count · 1 такт (4/4)
-      </label>
+      <div id="preCountHeader">
+        <label id="preCountOption" for="preCount" title="Метроном начнёт отсчёт за один такт до маркера; для цикла — до его первого маркера">
+          <input id="preCount" type="checkbox" disabled>
+          Pre-Count · 1 такт (4/4)
+        </label>
+        <label id="metroAccentOption" for="metroAccent" title="Первая доля каждого такта будет звучать громче">
+          <input id="metroAccent" type="checkbox" checked>
+          Выделять первую долю
+        </label>
+      </div>
       <label id="preCountAlwaysOption" class="disabled" for="preCountAlways" title="Повторять отсчёт перед каждой итерацией цикла">
         <input id="preCountAlways" type="checkbox" disabled>
         Always · перед каждым повтором цикла
@@ -368,6 +390,7 @@ const metroVolume = document.getElementById('metroVolume');
 const metroVolumeValue = document.getElementById('metroVolumeValue');
 const preCountToggle = document.getElementById('preCount');
 const preCountAlwaysToggle = document.getElementById('preCountAlways');
+const metroAccentToggle = document.getElementById('metroAccent');
 const audioLowPassBtn = document.getElementById('audioLowPass');
 const loopOffBtn= document.getElementById('loopOff');
 
@@ -512,6 +535,7 @@ let preCountAlwaysEnabled = false;
 let preCountTargetTime = null;
 let preCountActive = false;
 let metronomeVolumeDbfs = Number(metroVolume.value);
+let metronomeAccentEnabled = true;
 const TARGET_INTEGRATED_LUFS = -14;
 const MAX_TRUE_PEAK_DBTP = -1;
 const ENABLE_TRUE_PEAK_ANALYSIS = false; // временно отключено: замедляет загрузку на мобильных устройствах
@@ -526,10 +550,17 @@ let lastMetronomeTime = null;
 // V / C / PC допускаются только как отдельное слово (опционально с цифрами
 // и «-цифрами»), чтобы аккорд «Cm» или «claps» не попадали в фильтр.
 // Остальные — как подстрока, т.е. «> CODA» тоже подходит.
-const STRUCTURE_RE = /(intro|post|bridge|solo|drop|outro|coda|\bV\d*(?:-\d+)?\b|\bC\d*(?:-\d+)?\b|\bPC\d*(?:-\d+)?\b)/i;
+const STRUCTURE_RE = /(intro|post|bridge|solo|drop|outro|coda|aux|\bV\d*(?:-\d+)?\b|\bC\d*(?:-\d+)?\b|\bPC\d*(?:-\d+)?\b)/i;
 
 function isStructureMarker(name) {
   return STRUCTURE_RE.test(String(name || '').trim());
+}
+
+function isStructureListMarker(marker) {
+  if (isStructureMarker(marker.name)) return true;
+  if (!startsOnFirstBeat(marker.time)) return false;
+  const meter = meterAtTime(marker.time);
+  return meter.numerator !== 4 || meter.denominator !== 4;
 }
 
 // ============================================================
@@ -1209,7 +1240,13 @@ function drawWaveform(buf, time = offset) {
   const amp = height / 2;
   const peaks = waveformPeaks;
   ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = '#4ec9b0';
+  const setWaveColor = sampleTime => {
+    const meter = meterAtTime(sampleTime);
+    // Маркер размера в списке использует #f39c12 с opacity .5.
+    ctx.fillStyle = meter.numerator !== 4 || meter.denominator !== 4
+      ? 'rgba(243, 156, 18, 0.5)'
+      : '#4ec9b0';
+  };
 
   if (usesScrollingWaveform()) {
     const center = Math.max(0, Math.min(time, buf.duration));
@@ -1218,6 +1255,7 @@ function drawWaveform(buf, time = offset) {
     for (let x = 0; x < width; x++) {
       const t0 = viewStart + x / width * windowSeconds;
       const t1 = viewStart + (x + 1) / width * windowSeconds;
+      setWaveColor((t0 + t1) / 2);
       const first = Math.max(0, Math.floor(t0 / peaks.secondsPerPeak));
       const last = Math.min(peaks.min.length, Math.max(first + 1, Math.ceil(t1 / peaks.secondsPerPeak)));
       if (t1 <= 0 || t0 >= buf.duration) continue;
@@ -1235,6 +1273,7 @@ function drawWaveform(buf, time = offset) {
   }
 
   for (let x = 0; x < width; x++) {
+    setWaveColor((x + 0.5) / width * buf.duration);
     const first = Math.floor(x * peaks.min.length / width);
     const last = Math.min(peaks.min.length, Math.max(first + 1, Math.ceil((x + 1) * peaks.min.length / width)));
     let min = 1, max = -1;
@@ -1606,7 +1645,7 @@ function renderMarkerList() {
   markerList.innerHTML = '';
   let shown = 0;
   markers.forEach((m, i) => {
-    if (filterMode === 'parts' && !isStructureMarker(m.name)) return;
+    if (filterMode === 'parts' && !isStructureListMarker(m)) return;
     shown++;
     const d = document.createElement('div');
     d.className = 'item';
@@ -1629,15 +1668,34 @@ function renderMarkerList() {
     name.textContent = m.name;
     d.appendChild(name);
 
+    const currentBar = document.createElement('span');
+    currentBar.className = 'current-bar';
+    d.appendChild(currentBar);
+
     const t = document.createElement('span');
     t.className = 't';
     const nextMarkerTime = markers[i + 1]?.time ?? buffer?.duration;
-    const durationBars = nextMarkerTime > m.time && startsOnFirstBeat(m.time)
+    const startsOnDownbeat = startsOnFirstBeat(m.time);
+    const isCodaMarker = /coda/i.test(String(m.name ?? ''));
+    const durationBars = !isCodaMarker && nextMarkerTime > m.time && startsOnDownbeat
       ? markerDurationBars(m.time, nextMarkerTime)
       : null;
     const assumedMeter = durationBars !== null && timeSignatureMap.length === 0;
-    const durationText = durationBars === null ? '' : `(${formatBarDuration(durationBars)}${assumedMeter ? '*' : ''}) `;
-    t.textContent = `${durationText}${fmtTime(m.time)}`;
+    const markerMeter = meterAtTime(m.time);
+    const meter = document.createElement('span');
+    meter.className = 'marker-meter';
+    if (startsOnDownbeat && (markerMeter.numerator !== 4 || markerMeter.denominator !== 4)) {
+      meter.textContent = `размер ${markerMeter.numerator}/${markerMeter.denominator}`;
+    }
+    t.appendChild(meter);
+    const duration = document.createElement('span');
+    duration.className = 'bar-duration';
+    duration.textContent = durationBars === null ? '' : formatBarDuration(durationBars);
+    t.appendChild(duration);
+    const time = document.createElement('span');
+    time.className = 'marker-time';
+    time.textContent = fmtTime(m.time);
+    t.appendChild(time);
     if (assumedMeter) t.title = 'Длительность рассчитана в размере 4/4: размер не найден в метаданных файла';
     d.appendChild(t);
 
@@ -1770,16 +1828,9 @@ function markerDurationBars(startTime, endTime) {
 
 function formatBarDuration(value) {
   const rounded = Math.round(value);
-  if (Math.abs(value - rounded) < 0.02) {
-    const mod100 = rounded % 100;
-    const mod10 = rounded % 10;
-    const word = mod100 >= 11 && mod100 <= 14 ? 'тактов'
-      : mod10 === 1 ? 'такт'
-      : mod10 >= 2 && mod10 <= 4 ? 'такта'
-      : 'тактов';
-    return `${rounded} ${word}`;
-  }
-  return `${value.toFixed(1).replace('.', ',')} такта`;
+  return Math.abs(value - rounded) < 0.02
+    ? String(rounded)
+    : value.toFixed(1).replace('.', ',');
 }
 
 // ============================================================
@@ -1918,14 +1969,44 @@ function createPlaybackLowPassNode() {
   return null;
 }
 
-function playMetronomeClick(atTime) {
+function isFirstBeatOfBar(time) {
+  if (!tempoMap.length) return false;
+  let signature = { time: 0, numerator: 4, denominator: 4 };
+  for (const candidate of timeSignatureMap) {
+    if (candidate.time <= time + 0.0005) signature = candidate;
+    else break;
+  }
+  const start = signature.time;
+  let quarterNotes = 0;
+  if (time < start) {
+    quarterNotes = (time - start) * tempoMap[0].bpm / 60;
+  } else {
+    const boundaries = [start, ...tempoMap.map(t => t.time).filter(t => t > start && t < time), time];
+    for (let i = 0; i < boundaries.length - 1; i++) {
+      const from = boundaries[i], to = boundaries[i + 1];
+      let tempo = tempoMap[0];
+      for (const candidate of tempoMap) {
+        if (candidate.time <= from + 0.0005) tempo = candidate;
+        else break;
+      }
+      quarterNotes += (to - from) * tempo.bpm / 60;
+    }
+  }
+  const beatUnits = quarterNotes * signature.denominator / 4;
+  const positionInBar = ((beatUnits % signature.numerator) + signature.numerator) % signature.numerator;
+  return positionInBar < 0.08 || signature.numerator - positionInBar < 0.08;
+}
+
+function playMetronomeClick(atTime, playbackTime) {
   if (!audioCtx) return;
+  const accented = metronomeAccentEnabled && isFirstBeatOfBar(playbackTime);
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.type = 'square';
-  osc.frequency.setValueAtTime(1050, atTime);
+  osc.frequency.setValueAtTime(accented ? 1450 : 1050, atTime);
   gain.gain.setValueAtTime(0.0001, atTime);
-  const linearGain = Math.pow(10, metronomeVolumeDbfs / 20);
+  const clickDbfs = Math.min(0, metronomeVolumeDbfs + (accented ? 4 : 0));
+  const linearGain = Math.pow(10, clickDbfs / 20);
   gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, linearGain), atTime + 0.002);
   gain.gain.exponentialRampToValueAtTime(0.0001, atTime + 0.028);
   osc.connect(gain);
@@ -1982,7 +2063,7 @@ function startMetronomeTimer() {
   lastMetronomeBeat = initialBeat ? initialBeat.key : null;
   lastMetronomeTime = initialTime;
   // Если стартуем ровно на доле, метроном отмечает её сразу.
-  if (initialBeat && initialBeat.phase < 0.035) playMetronomeClick(audioCtx.currentTime + 0.005);
+  if (initialBeat && initialBeat.phase < 0.035) playMetronomeClick(audioCtx.currentTime + 0.005, initialTime);
   metronomeTimer = setInterval(() => {
     if (!playing || !source || (!metronomeEnabled && !preCountActive && !hasRepeatedPreCountLoop())) return stopMetronomeTimer();
     const time = currentPlaybackTime();
@@ -2001,7 +2082,7 @@ function startMetronomeTimer() {
     }
     const beat = metronomeBeatAt(time);
     if (beat && beat.key !== lastMetronomeBeat) {
-      playMetronomeClick(audioCtx.currentTime + 0.005);
+      playMetronomeClick(audioCtx.currentTime + 0.005, time);
       lastMetronomeBeat = beat.key;
     }
     lastMetronomeTime = time;
@@ -2361,10 +2442,18 @@ function updateMarkerRowProgress(time) {
 
   if (markerProgressElement && (markerProgressIdx !== idx || markerProgressElement !== row)) {
     markerProgressElement.style.removeProperty('--play-progress');
+    markerProgressElement.querySelector('.current-bar')?.replaceChildren();
   }
   markerProgressElement = row;
   markerProgressIdx = row ? idx : -1;
   if (!row || !markers[idx]) return;
+
+  const currentBar = row.querySelector('.current-bar');
+  if (currentBar && buffer) {
+    const barPosition = markerDurationBars(markers[idx].time, Math.max(markers[idx].time, time));
+    currentBar.textContent = barPosition === null ? '' : String(Math.floor(barPosition + 0.00001) + 1);
+    currentBar.title = currentBar.textContent ? `Такт ${currentBar.textContent} от начала маркера` : '';
+  }
 
   const start = markers[idx].time;
   let end = idx + 1 < markers.length ? markers[idx + 1].time : buffer?.duration || start;
@@ -2545,6 +2634,10 @@ metroVolume.oninput = () => {
   metronomeVolumeDbfs = Number(metroVolume.value);
   const valueText = metronomeVolumeDbfs < 0 ? `−${Math.abs(metronomeVolumeDbfs)}` : '0';
   metroVolumeValue.textContent = `${valueText} dBFS`;
+};
+
+metroAccentToggle.onchange = () => {
+  metronomeAccentEnabled = metroAccentToggle.checked;
 };
 
 loopOffBtn.onclick = () => disableLoop();

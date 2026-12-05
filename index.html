@@ -504,6 +504,7 @@ let loopTo = -1;
 let loopEndGuard = false;     // true — источник ограничен концом отрезка цикла
 let filterMode = 'parts';     // режим отображения списка: 'all' | 'parts' (по умолчанию — только структура)
 let tempoMap = [];            // [{time, bpm}] из служебных Tempo-маркеров AIFF
+let timeSignatureMap = [];    // [{time, numerator, denominator}] из метаданных AIFF/Logic
 let metronomeEnabled = false;
 let playbackLowPassEnabled = false;
 let preCountEnabled = false;
@@ -547,7 +548,33 @@ function readExtended80(dv, off) {
 // ============================================================
 // AIFF: парсер
 // ============================================================
-function parseAIFF(ab) {
+async function parseLogicResU(data) {
+  if (typeof DecompressionStream === 'undefined') return { timeSignatures: [], tempos: [] };
+  try {
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate'));
+    const metadata = JSON.parse(await new Response(stream).text());
+    const candidates = [metadata, metadata.initial, metadata.initial?.rec_ctx, metadata.rec_ctx].filter(Boolean);
+    const signatures = candidates.map(value => value.time_signatures).find(value => Array.isArray(value)) || [];
+    const tempos = candidates.map(value => value.Tempo).find(value => Array.isArray(value)) || [];
+    return {
+      timeSignatures: signatures.map(entry => {
+        const match = /^(\d+)\s*\/\s*(\d+)$/.exec(String(entry.signature || ''));
+        const time = Number(entry.t);
+        if (!match || !Number.isFinite(time)) return null;
+        return { time, numerator: Number(match[1]), denominator: Number(match[2]) };
+      }).filter(entry => entry && entry.numerator > 0 && entry.denominator > 0)
+        .sort((a, b) => a.time - b.time),
+      tempos: tempos.map(entry => ({ time: Number(entry.t), bpm: Number(entry.tempo) }))
+        .filter(entry => Number.isFinite(entry.time) && Number.isFinite(entry.bpm) && entry.bpm > 0)
+        .sort((a, b) => a.time - b.time),
+    };
+  } catch (error) {
+    console.warn('Не удалось прочитать музыкальную карту Logic из AIFF:', error);
+    return { timeSignatures: [], tempos: [] };
+  }
+}
+
+async function parseAIFF(ab) {
   const dv = new DataView(ab);
   const u8 = new Uint8Array(ab);
   const tag = (o) => String.fromCharCode(u8[o], u8[o+1], u8[o+2], u8[o+3]);
@@ -556,7 +583,8 @@ function parseAIFF(ab) {
   const formType = tag(8);
   if (formType !== 'AIFF' && formType !== 'AIFC') throw new Error('формат ' + formType);
 
-  const r = { channels: 0, sampwidth: 0, sampleRate: 0, audio: null, markers: [], formType };
+  const r = { channels: 0, sampwidth: 0, sampleRate: 0, audio: null, markers: [], timeSignatures: [], analysisTempoMap: [], formType };
+  let resUData = null;
 
   let pos = 12;
   while (pos < dv.byteLength - 8) {
@@ -576,11 +604,18 @@ function parseAIFF(ab) {
       r.audio = { offset: start + 8 + off, length: size - 8 - off };
     } else if (t === 'MARK') {
       r.markers = parseMARK(dv, u8, start, size);
+    } else if (t === 'ResU') {
+      resUData = u8.slice(start, start + size);
     }
 
     pos = start + size + (size % 2);
   }
 
+  if (resUData) {
+    const logicMetadata = await parseLogicResU(resUData);
+    r.timeSignatures = logicMetadata.timeSignatures;
+    r.analysisTempoMap = logicMetadata.tempos;
+  }
   return r;
 }
 
@@ -772,6 +807,7 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
     const isMp3 = /\.mp3$/i.test(file.name) || (file.type || '').toLowerCase() === 'audio/mpeg';
     let parsedSampleRate = 44100;
     let parsedTempoMap = [];
+    let parsedTimeSignatures = [];
     let parsedMarkers = [];
     let decodedBuffer;
     const mp3SourceSampleRate = isMp3 ? getMp3SourceSampleRate(ab) : null;
@@ -809,8 +845,9 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
       parsedSampleRate = mp3SourceSampleRate || decodedBuffer.sampleRate;
       reportProgress('Подготовка формы волны', 80);
     } else {
-      const parsed = parseAIFF(ab);
+      const parsed = await parseAIFF(ab);
       parsedSampleRate = parsed.sampleRate || 44100;
+      parsedTimeSignatures = parsed.timeSignatures;
       parsedTempoMap = parsed.markers
         .map(m => {
           const match = /^Tempo:\s*(\d+(?:\.\d+)?)/i.exec(m.name || '');
@@ -819,6 +856,7 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
         .filter(t => t && Number.isFinite(t.bpm) && t.bpm > 0)
         .sort((a, b) => a.time - b.time)
         .filter((t, i, all) => i === 0 || t.time !== all[i - 1].time);
+      if (!parsedTempoMap.length) parsedTempoMap = parsed.analysisTempoMap;
 
       // маркеры → секунды, фильтр служебных Logic
       parsedMarkers = parsed.markers
@@ -860,6 +898,7 @@ async function loadAudioFile(file, saveForNextVisit = false, requestId = ++audio
     buffer = decodedBuffer;
     sampleRate = parsedSampleRate;
     tempoMap = parsedTempoMap;
+    timeSignatureMap = parsedTimeSignatures;
     markers = parsedMarkers;
     waveformPeaks = decodedPeaks;
     playbackNormalization = normalization;
@@ -1592,7 +1631,14 @@ function renderMarkerList() {
 
     const t = document.createElement('span');
     t.className = 't';
-    t.textContent = fmtTime(m.time);
+    const nextMarkerTime = markers[i + 1]?.time ?? buffer?.duration;
+    const durationBars = nextMarkerTime > m.time && startsOnFirstBeat(m.time)
+      ? markerDurationBars(m.time, nextMarkerTime)
+      : null;
+    const assumedMeter = durationBars !== null && timeSignatureMap.length === 0;
+    const durationText = durationBars === null ? '' : `(${formatBarDuration(durationBars)}${assumedMeter ? '*' : ''}) `;
+    t.textContent = `${durationText}${fmtTime(m.time)}`;
+    if (assumedMeter) t.title = 'Длительность рассчитана в размере 4/4: размер не найден в метаданных файла';
     d.appendChild(t);
 
     applyLoopRowState(d, i);
@@ -1653,6 +1699,87 @@ function fmtTime(t) {
   const m = String(Math.floor(total / 60)).padStart(2, '0');
   const s = String(total % 60).padStart(2, '0');
   return `${m}:${s}`;
+}
+
+function quarterNotesBetween(startTime, endTime) {
+  if (!tempoMap.length) return null;
+  if (endTime <= startTime) return 0;
+  let bpm = tempoMap[0].bpm;
+  for (const tempo of tempoMap) {
+    if (tempo.time <= startTime + 0.000001) bpm = tempo.bpm;
+    else break;
+  }
+  let cursor = startTime;
+  let quarterNotes = 0;
+  for (const tempo of tempoMap) {
+    if (tempo.time <= startTime + 0.000001) continue;
+    if (tempo.time >= endTime - 0.000001) break;
+    quarterNotes += (tempo.time - cursor) * bpm / 60;
+    cursor = tempo.time;
+    bpm = tempo.bpm;
+  }
+  return quarterNotes + (endTime - cursor) * bpm / 60;
+}
+
+function meterAtTime(time) {
+  const meters = timeSignatureMap.length
+    ? timeSignatureMap
+    : [{ time: 0, numerator: 4, denominator: 4 }];
+  let current = meters[0];
+  for (const meter of meters) {
+    if (meter.time <= time + 0.000001) current = meter;
+    else break;
+  }
+  return current;
+}
+
+function quarterNotesPerBar(meter) {
+  return meter.numerator * 4 / meter.denominator;
+}
+
+function startsOnFirstBeat(time) {
+  if (!tempoMap.length) return false;
+  const meter = meterAtTime(time);
+  let segmentStart = 0;
+  for (const change of timeSignatureMap) {
+    if (change.time <= 0) continue;
+    if (change.time > time + 0.000001) break;
+    segmentStart = change.time;
+  }
+  const quarterNotes = quarterNotesBetween(segmentStart, time);
+  const barLength = quarterNotesPerBar(meter);
+  const barPhase = ((quarterNotes % barLength) + barLength) % barLength;
+  return barPhase < 0.02 || barLength - barPhase < 0.02;
+}
+
+function markerDurationBars(startTime, endTime) {
+  if (!tempoMap.length || endTime <= startTime) return null;
+  let durationBars = 0;
+  let segmentStart = startTime;
+  let meter = meterAtTime(startTime);
+  for (const change of timeSignatureMap) {
+    if (change.time <= startTime + 0.000001) continue;
+    if (change.time >= endTime - 0.000001) break;
+    durationBars += quarterNotesBetween(segmentStart, change.time) / quarterNotesPerBar(meter);
+    segmentStart = change.time;
+    meter = change;
+  }
+  durationBars += quarterNotesBetween(segmentStart, endTime) / quarterNotesPerBar(meter);
+  return durationBars;
+}
+
+function formatBarDuration(value) {
+  const rounded = Math.round(value);
+  if (Math.abs(value - rounded) < 0.02) {
+    const mod100 = rounded % 100;
+    const mod10 = rounded % 10;
+    const word = mod100 >= 11 && mod100 <= 14 ? 'тактов'
+      : mod10 === 1 ? 'такт'
+      : mod10 >= 2 && mod10 <= 4 ? 'такта'
+      : 'тактов';
+    return `${rounded} ${word}`;
+  }
+  return `${value.toFixed(1).replace('.', ',')} такта`;
 }
 
 // ============================================================

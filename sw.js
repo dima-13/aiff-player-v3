@@ -1,4 +1,4 @@
-const CACHE_NAME = 'salut-band-player-shell-v3';
+const CACHE_NAME = 'salut-band-player-shell-v4';
 const SHELL_PATHS = [
   './index.html',
   './manifest.webmanifest',
@@ -10,18 +10,19 @@ const SHELL_PATHS = [
 const SHELL_FILES = SHELL_PATHS.map(path => new URL(path, self.registration.scope).href);
 const INDEX_URL = new URL('./index.html', self.registration.scope).href;
 const START_URL = new URL('./', self.registration.scope).href;
+const START_PATH = new URL(START_URL).pathname;
 
 self.addEventListener('install', event => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE_NAME);
-      // index.html — единственный обязательный файл для офлайн-запуска.
+      // Точный стартовый адрес — обязательный файл для офлайн-запуска.
       // Если какой-либо необязательный файл отсутствует (например, иконка
       // ещё не загружена в репозиторий), Service Worker всё равно установится.
-      await cache.add(INDEX_URL);
-      // PWA запускается с корневого адреса, поэтому сохраняем и его точный URL.
-      const indexResponse = await cache.match(INDEX_URL);
-      if (indexResponse) await cache.put(START_URL, indexResponse.clone());
+      // На Workers.dev приложение может быть доступно только по корню, без /index.html.
+      await cache.add(START_URL);
+      const startResponse = await cache.match(START_URL);
+      if (startResponse) await cache.put(INDEX_URL, startResponse.clone());
       await Promise.all(SHELL_FILES
         .filter(url => url !== INDEX_URL)
         .map(async url => {
@@ -62,7 +63,13 @@ self.addEventListener('fetch', event => {
       try {
         const response = await fetch(request);
         if (response.ok) {
-          await cache.put(INDEX_URL, response.clone());
+          // Не даём навигации на /sw.js или другой адрес затереть кеш приложения.
+          if (url.pathname === START_PATH) {
+            await cache.put(START_URL, response.clone());
+            await cache.put(INDEX_URL, response.clone());
+          } else if (url.pathname === new URL(INDEX_URL).pathname) {
+            await cache.put(INDEX_URL, response.clone());
+          }
           return response;
         }
         // Если сервер недоступен или вернул ошибку, используем ранее

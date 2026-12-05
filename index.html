@@ -222,11 +222,10 @@
   }
   #markerList .num { color: #666; margin-right: 4px; }
   #markerList .name { flex: 1; }
-  #markerList .t { display: grid; grid-template-columns: 9ch 4ch 5ch; column-gap: 8px; align-items: center; flex: none; color: #4ec9b0; font-variant-numeric: tabular-nums; }
-  #markerList.pro .t { grid-template-columns: 9ch max-content 5ch; }
-  #markerList .marker-meter { color: #f39c12; font-variant-numeric: tabular-nums; opacity: .5; text-align: left; }
-  #markerList .bar-duration { text-align: center; }
-  #markerList .marker-time { opacity: .5; text-align: right; }
+  #markerList .t { display: flex; gap: 8px; align-items: center; flex: none; color: #4ec9b0; font-variant-numeric: tabular-nums; }
+  #markerList .marker-meter { flex: 0 0 5ch; color: #f39c12; font-variant-numeric: tabular-nums; opacity: .5; text-align: right; }
+  #markerList .bar-duration { flex: none; text-align: right; }
+  #markerList .marker-time { flex: 0 0 5ch; opacity: .5; text-align: right; }
   #filterCount.looping { color: #4ec9b0; }
 
   #helpFriend {
@@ -351,6 +350,36 @@
     #helpFriend { min-height: 54px; margin-top: 14px; border-radius: 14px; font-size: 15px; }
     #helpDialogPanel { width: min(360px, calc(100vw - 32px)); }
     button, input { touch-action: manipulation; }
+  }
+
+  /* iPhone landscape has a wide CSS viewport, so it does not match the
+     portrait mobile breakpoint above. Keep its controls inside the viewport. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+    body { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+    #appHeader, #fileInfoRow, #wavePanel, #controls, #markerFilter, #markerList, #helpFriend {
+      width: 100%; min-width: 0; max-width: 100%;
+    }
+    #appHeader { gap: 8px; }
+    #appHeader h1 { min-width: 0; }
+    #controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    #transport { min-width: 0; max-width: 100%; }
+    #metronomeControls {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      width: 100%; min-width: 0; column-gap: 8px; row-gap: 4px;
+    }
+    #metronome { grid-column: 1 / -1; min-width: 0; }
+    #metroVolumeLabel { grid-column: 1; grid-row: 2; }
+    #metroVolumeValue { grid-column: 2; grid-row: 2; }
+    #metroVolume { grid-column: 1 / -1; grid-row: 3; width: 100%; min-width: 0; }
+    #preCountGroup { grid-column: 1 / -1; grid-row: 4; min-width: 0; }
+    #preCountHeader { min-width: 0; flex-wrap: nowrap; }
+    #metroAccentOption { min-width: 0; }
+    #metronomeLowPass { grid-column: 1 / -1; min-width: 0; }
+    #markerFilter { gap: 8px; }
+    #markerMetaRow { min-width: 0; }
+    #markerList .item { min-width: 0; }
+    #markerList .name { min-width: 0; overflow-wrap: anywhere; }
   }
 
 </style>
